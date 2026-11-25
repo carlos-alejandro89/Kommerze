@@ -5,8 +5,10 @@ import "time"
 type Pago struct {
 	BaseModel
 
-	FormaID uint
-	Forma   SATFormaPago
+	// FormaID es nulo cuando el importe corresponde a crédito otorgado al
+	// cliente y no a una forma de pago efectivamente recibida.
+	FormaID *uint
+	Forma   *SATFormaPago
 
 	PedidoID uint
 	Pedido   Pedido

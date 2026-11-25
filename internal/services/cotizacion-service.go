@@ -655,9 +655,10 @@ func (s *CotizacionService) ConvertirAVenta(
 			} else if recibido.GreaterThan(saldoPendiente) {
 				return fmt.Errorf("%s no puede superar el saldo pendiente de $%s", forma.Descripcion, saldoPendiente.StringFixed(2))
 			}
+			formaID := uint(p.ID)
 			pago := models.Pago{
 				PedidoID:      venta.ID,
-				FormaID:       uint(p.ID),
+				FormaID:       &formaID,
 				Monto:         montoAplicado.InexactFloat64(),
 				MontoRecibido: recibido.InexactFloat64(),
 				Cambio:        cambio.InexactFloat64(),

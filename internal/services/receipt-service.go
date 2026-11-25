@@ -329,7 +329,7 @@ func (s *ReceiptService) BuildReceipt(pedidoGuid string) (reportmodels.Receipt, 
 		       COALESCE(SUM(pg.cambio), 0) cambio
 		FROM pagos pg
 		JOIN pedidos p ON p.id=pg.pedido_id
-		WHERE p.guid=? AND pg.deleted_at IS NULL`, pedidoGuid).Scan(&pagoResumen).Error; err != nil {
+		WHERE p.guid=? AND pg.forma_id IS NOT NULL AND pg.deleted_at IS NULL`, pedidoGuid).Scan(&pagoResumen).Error; err != nil {
 		return reportmodels.Receipt{}, err
 	}
 

@@ -628,30 +628,42 @@ func (r *PosRepository) RegistrarPagos(pagosAplicados []dto.PagosAplicadosDto, t
 	aplicado := decimal.Zero
 	type pagoConForma struct {
 		item  dto.PagosAplicadosDto
-		forma models.SATFormaPago
+		forma *models.SATFormaPago
 	}
 	pagosOrdenados := make([]pagoConForma, 0, len(pagosAplicados))
 	for _, item := range pagosAplicados {
 		formaID := uint(item.ID)
 		if formaID == 0 {
-			return fmt.Errorf("la forma de pago es requerida")
+			pagosOrdenados = append(pagosOrdenados, pagoConForma{item: item})
+			continue
 		}
 		var forma models.SATFormaPago
 		if err := tx.Where("id = ? AND deleted_at IS NULL", formaID).First(&forma).Error; err != nil {
 			return fmt.Errorf("no fue posible validar la forma de pago: %w", err)
 		}
-		pagosOrdenados = append(pagosOrdenados, pagoConForma{item: item, forma: forma})
+		pagosOrdenados = append(pagosOrdenados, pagoConForma{item: item, forma: &forma})
 	}
 	// El efectivo se aplica al final para que, en multipago, el cambio se calcule
 	// contra el saldo dejado por tarjetas, transferencias y demás medios.
 	sort.SliceStable(pagosOrdenados, func(i, j int) bool {
-		return strings.TrimSpace(pagosOrdenados[i].forma.Clave) != "01" && strings.TrimSpace(pagosOrdenados[j].forma.Clave) == "01"
+		claveI, claveJ := "", ""
+		if pagosOrdenados[i].forma != nil {
+			claveI = strings.TrimSpace(pagosOrdenados[i].forma.Clave)
+		}
+		if pagosOrdenados[j].forma != nil {
+			claveJ = strings.TrimSpace(pagosOrdenados[j].forma.Clave)
+		}
+		return claveI != "01" && claveJ == "01"
 	})
 
 	for _, entrada := range pagosOrdenados {
 		item := entrada.item
 		forma := entrada.forma
-		formaID := forma.ID
+		var formaID *uint
+		if forma != nil {
+			id := forma.ID
+			formaID = &id
+		}
 
 		recibido := item.MontoRecibido
 		if !recibido.GreaterThan(decimal.Zero) {
@@ -668,13 +680,17 @@ func (r *PosRepository) RegistrarPagos(pagosAplicados []dto.PagosAplicadosDto, t
 
 		montoAplicado := recibido
 		cambio := decimal.Zero
-		if strings.TrimSpace(forma.Clave) == "01" {
+		if forma != nil && strings.TrimSpace(forma.Clave) == "01" {
 			if recibido.GreaterThan(saldoPendiente) {
 				montoAplicado = saldoPendiente
 				cambio = recibido.Sub(saldoPendiente).Round(2)
 			}
 		} else if recibido.GreaterThan(saldoPendiente) {
-			return fmt.Errorf("%s no puede superar el saldo pendiente de $%s", forma.Descripcion, saldoPendiente.StringFixed(2))
+			nombre := "El crédito"
+			if forma != nil {
+				nombre = forma.Descripcion
+			}
+			return fmt.Errorf("%s no puede superar el saldo pendiente de $%s", nombre, saldoPendiente.StringFixed(2))
 		}
 		pago := models.Pago{
 			PedidoID:      pedido.ID,
@@ -686,6 +702,10 @@ func (r *PosRepository) RegistrarPagos(pagosAplicados []dto.PagosAplicadosDto, t
 			Saldo:         montoAplicado.InexactFloat64(),
 			Sync:          false,
 		}
+		if forma == nil {
+			// El crédito cubre parte del pedido, pero no representa dinero recibido.
+			pago.MontoRecibido = 0
+		}
 
 		if err := tx.Create(&pago).Error; err != nil {
 			return err
@@ -694,6 +714,54 @@ func (r *PosRepository) RegistrarPagos(pagosAplicados []dto.PagosAplicadosDto, t
 	}
 	if !aplicado.Round(2).Equal(totalPedido) {
 		return fmt.Errorf("los pagos aplicados ($%s) no cubren el total del pedido ($%s)", aplicado.StringFixed(2), totalPedido.StringFixed(2))
+	}
+	return nil
+}
+
+func (r *PosRepository) validarCreditoDisponible(tx *gorm.DB, cliente *models.Cliente, creditoSolicitado decimal.Decimal) error {
+	if !creditoSolicitado.GreaterThan(decimal.Zero) {
+		return nil
+	}
+	if cliente == nil || cliente.ID == 0 {
+		return fmt.Errorf("selecciona un cliente para utilizar crédito")
+	}
+	if !cliente.CreditoMaximo.GreaterThan(decimal.Zero) {
+		return fmt.Errorf("el cliente seleccionado no tiene crédito autorizado")
+	}
+
+	var saldoPendiente decimal.Decimal
+	err := tx.Raw(`
+		WITH totales AS (
+			SELECT p.id,
+			       COALESCE(SUM((pd.precio_venta * pd.cantidad) - COALESCE(pd.descuento, 0)), 0) AS total
+			FROM pedidos p
+			JOIN pedido_detalle pd ON pd.pedido_id = p.id AND pd.deleted_at IS NULL
+			JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
+			WHERE p.cliente_id = ?
+			  AND p.es_credito = TRUE
+			  AND e.guid::text = ?
+			  AND p.deleted_at IS NULL
+			GROUP BY p.id
+		), pagos_recibidos AS (
+			SELECT pg.pedido_id, COALESCE(SUM(pg.monto), 0) AS pagado
+			FROM pagos pg
+			WHERE pg.forma_id IS NOT NULL AND pg.deleted_at IS NULL
+			GROUP BY pg.pedido_id
+		)
+		SELECT COALESCE(SUM(GREATEST(t.total - COALESCE(pr.pagado, 0), 0)), 0)
+		FROM totales t
+		LEFT JOIN pagos_recibidos pr ON pr.pedido_id = t.id
+	`, cliente.ID, models.EstatusPendienteGuid).Scan(&saldoPendiente).Error
+	if err != nil {
+		return fmt.Errorf("no fue posible consultar el crédito utilizado: %w", err)
+	}
+
+	disponible := cliente.CreditoMaximo.Sub(saldoPendiente).Round(2)
+	if disponible.IsNegative() {
+		disponible = decimal.Zero
+	}
+	if creditoSolicitado.Round(2).GreaterThan(disponible) {
+		return fmt.Errorf("crédito insuficiente: disponible $%s, solicitado $%s", disponible.StringFixed(2), creditoSolicitado.StringFixed(2))
 	}
 	return nil
 }
@@ -750,28 +818,58 @@ func (r *PosRepository) ConfirmarTransaccion(
 		if err := tx.Select("id").Where("id = ? AND deleted_at IS NULL", *sucursalOrigen).First(&sucursal).Error; err != nil {
 			return fmt.Errorf("la sucursal origen seleccionada no existe: %w", err)
 		}
-		estatusNombre := "Pendiente"
+		esCredito := false
+		creditoSolicitado := decimal.Zero
 		if tipoGuid == models.TipoPedidoVentaGuid {
+			for _, pago := range pagosAplicados {
+				if pago.ID == 0 {
+					esCredito = true
+					montoCredito := pago.Monto
+					if !montoCredito.GreaterThan(decimal.Zero) {
+						montoCredito = pago.MontoRecibido
+					}
+					creditoSolicitado = creditoSolicitado.Add(montoCredito)
+				}
+			}
+		}
+
+		estatusNombre := "Pendiente"
+		if tipoGuid == models.TipoPedidoVentaGuid && !esCredito {
 			estatusNombre = "Completado"
 		} else if tipoGuid == models.TipoPedidoTraspasoGuid {
 			estatusNombre = "En proceso"
 		}
 		var estatusModel models.Estatus
-		if err := tx.Where("LOWER(nombre) = LOWER(?)", estatusNombre).First(&estatusModel).Error; err != nil {
+		estatusQuery := tx.Where("LOWER(nombre) = LOWER(?)", estatusNombre)
+		if esCredito {
+			estatusQuery = tx.Where("guid = ?", models.EstatusPendienteGuid)
+		}
+		if err := estatusQuery.First(&estatusModel).Error; err != nil {
 			return fmt.Errorf("estatus %s no encontrado: %w", estatusNombre, err)
 		}
 		estatus := estatusModel.ID
 		var cliente uint = 1
+		var clienteModel *models.Cliente
 		if strings.TrimSpace(clienteGuid) != "" {
 			guid, parseErr := uuid.Parse(strings.TrimSpace(clienteGuid))
 			if parseErr != nil {
 				return fmt.Errorf("cliente inválido")
 			}
-			var clienteModel models.Cliente
-			if err := tx.Where("guid = ? AND deleted_at IS NULL", guid).First(&clienteModel).Error; err != nil {
+			var encontrado models.Cliente
+			consultaCliente := tx.Where("guid = ? AND deleted_at IS NULL", guid)
+			if esCredito {
+				consultaCliente = consultaCliente.Clauses(clause.Locking{Strength: "UPDATE"})
+			}
+			if err := consultaCliente.First(&encontrado).Error; err != nil {
 				return fmt.Errorf("cliente seleccionado no encontrado: %w", err)
 			}
-			cliente = clienteModel.ID
+			cliente = encontrado.ID
+			clienteModel = &encontrado
+		}
+		if esCredito {
+			if err := r.validarCreditoDisponible(tx, clienteModel, creditoSolicitado); err != nil {
+				return err
+			}
 		}
 
 		pedido = models.Pedido{
@@ -779,7 +877,7 @@ func (r *PosRepository) ConfirmarTransaccion(
 			ClienteID:         &cliente,
 			TipoPedidoID:      tipoOperacion,
 			Fecha:             time.Now(),
-			EsCredito:         false,
+			EsCredito:         esCredito,
 			Sync:              false,
 			SucursalOrigenID:  sucursalOrigen,
 			OperacionCajeroID: operacionCajeroID, // vincula la venta al turno del cajero
@@ -1135,6 +1233,11 @@ func (r *PosRepository) CloudSync(pedidoID uint) {
 			return
 		}
 		for _, pago := range pagos {
+			// El registro sin forma representa el monto financiado. No es un pago
+			// recibido y el contrato Cloud no requiere una FormaPagoGuid para él.
+			if pago.FormaID == nil || pago.Forma == nil {
+				continue
+			}
 			pagosDto = append(pagosDto, dto.PagoRequestDto{
 				PedidoGuid: pedido.Guid.String(), FormaPagoGuid: pago.Forma.Guid.String(),
 				Fecha: pago.Fecha, Monto: pago.Monto, MontoRecibido: pago.MontoRecibido,

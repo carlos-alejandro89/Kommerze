@@ -394,7 +394,9 @@ func (s *FacturacionService) PrepararFactura(pedidoGuid string) (*dto.Facturacio
 		Total   float64
 	}
 	var predominante pagoSum
-	s.db.Model(&models.Pago{}).Select("forma_id, SUM(monto) total").Where("pedido_id = ?", pedido.ID).Group("forma_id").Order("total DESC").Limit(1).Scan(&predominante)
+	s.db.Model(&models.Pago{}).Select("forma_id, SUM(monto) total").
+		Where("pedido_id = ? AND forma_id IS NOT NULL", pedido.ID).
+		Group("forma_id").Order("total DESC").Limit(1).Scan(&predominante)
 	result.FormaPagoPredominanteID = predominante.FormaID
 
 	inputs := make([]satSaleLineInput, len(detalles))
@@ -1157,11 +1159,13 @@ func (s *FacturacionService) prepararReporteFinanciero(operacion models.Operacio
 		       SUM(pd.precio_venta * pd.cantidad)::double precision total
 		FROM compras co
 		JOIN pedidos p ON p.id = co.pedido_id AND p.deleted_at IS NULL
+		JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
 		JOIN pedido_detalle pd ON pd.pedido_id = p.id AND pd.deleted_at IS NULL
 		LEFT JOIN entidades_fiscales ef ON ef.id = co.proveedor_id AND ef.deleted_at IS NULL
-		WHERE p.sucursal_origen_id = ? AND p.fecha BETWEEN ? AND ? AND co.deleted_at IS NULL
+		WHERE p.sucursal_origen_id = ? AND p.fecha BETWEEN ? AND ?
+		  AND e.guid::text <> ? AND co.deleted_at IS NULL
 		GROUP BY p.id, p.folio, p.fecha, ef.razon_social, co.origen_captura ORDER BY p.fecha, p.folio
-	`, operacion.SucursalID, operacion.FechaInicio, fechaFin).Scan(&reporte.Compras).Error; err != nil {
+	`, operacion.SucursalID, operacion.FechaInicio, fechaFin, models.EstatusCanceladoGuid).Scan(&reporte.Compras).Error; err != nil {
 		return reporte, fmt.Errorf("no se pudo preparar el detalle de compras: %w", err)
 	}
 	for _, row := range reporte.Compras {
@@ -1176,11 +1180,14 @@ func (s *FacturacionService) prepararReporteFinanciero(operacion models.Operacio
 		       f.fecha_factura fecha, f.estatus, f.total::double precision total, f.es_global
 		FROM facturas f
 		JOIN pedidos p ON p.factura_id = f.id AND p.deleted_at IS NULL
+		JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
 		LEFT JOIN entidades_fiscales ef ON ef.id = f.receptor_id AND ef.deleted_at IS NULL
-		WHERE p.sucursal_origen_id = ? AND p.fecha BETWEEN ? AND ? AND f.deleted_at IS NULL
+		WHERE p.sucursal_origen_id = ? AND p.fecha BETWEEN ? AND ?
+		  AND LOWER(COALESCE(f.estatus, 'vigente')) <> 'cancelado'
+		  AND e.guid::text <> ? AND f.deleted_at IS NULL
 		GROUP BY f.id, f.serie, f.folio, ef.razon_social, f.es_global, f.fecha_factura, f.estatus, f.total
 		ORDER BY f.fecha_factura, f.folio
-	`, operacion.SucursalID, operacion.FechaInicio, fechaFin).Scan(&reporte.Facturas).Error; err != nil {
+	`, operacion.SucursalID, operacion.FechaInicio, fechaFin, models.EstatusCanceladoGuid).Scan(&reporte.Facturas).Error; err != nil {
 		return reporte, fmt.Errorf("no se pudo preparar el detalle de facturas: %w", err)
 	}
 	for _, row := range reporte.Facturas {

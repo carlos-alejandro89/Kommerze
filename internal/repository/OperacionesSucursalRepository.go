@@ -228,13 +228,13 @@ func (o *OperacionesSucursalRepository) ObtenerResumenVentasOperacion(sucursalID
 		WHERE p.sucursal_origen_id = ?
 		  AND p.fecha BETWEEN ? AND ?
 		  AND tp.guid::text = ?
-		  AND LOWER(e.nombre) = LOWER(?)
+		  AND (LOWER(e.nombre) = LOWER(?) OR (p.es_credito = TRUE AND e.guid::text = ?))
 		  AND p.deleted_at IS NULL
 		  AND pd.deleted_at IS NULL
 		  AND tp.deleted_at IS NULL
 		  AND e.deleted_at IS NULL
 	`, sucursalID, operacion.FechaInicio, fechaFin,
-		models.TipoPedidoVentaGuid, "Completado").Scan(&resumen).Error; err != nil {
+		models.TipoPedidoVentaGuid, "Completado", models.EstatusPendienteGuid).Scan(&resumen).Error; err != nil {
 		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
 	}
 
@@ -252,7 +252,7 @@ func (o *OperacionesSucursalRepository) ObtenerResumenVentasOperacion(sucursalID
 		WHERE p.sucursal_origen_id = ?
 		  AND p.fecha BETWEEN ? AND ?
 		  AND tp.guid::text = ?
-		  AND LOWER(e.nombre) = LOWER(?)
+		  AND (LOWER(e.nombre) = LOWER(?) OR (p.es_credito = TRUE AND e.guid::text = ?))
 		  AND p.deleted_at IS NULL
 		  AND pd.deleted_at IS NULL
 		  AND tp.deleted_at IS NULL
@@ -260,7 +260,7 @@ func (o *OperacionesSucursalRepository) ObtenerResumenVentasOperacion(sucursalID
 		GROUP BY date_trunc('hour', p.fecha)
 		ORDER BY hora
 	`, sucursalID, operacion.FechaInicio, fechaFin,
-		models.TipoPedidoVentaGuid, "Completado").Scan(&horas).Error; err != nil {
+		models.TipoPedidoVentaGuid, "Completado", models.EstatusPendienteGuid).Scan(&horas).Error; err != nil {
 		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
 	}
 
@@ -293,11 +293,13 @@ func (o *OperacionesSucursalRepository) ObtenerResumenVentasOperacion(sucursalID
 			COALESCE(sd.nombre_sucursal, tp.nombre, '') AS detalle
 		FROM pedidos p
 		LEFT JOIN tipos_pedido tp ON tp.id = p.tipo_pedido_id
+		LEFT JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
 		LEFT JOIN pedido_detalle pd ON pd.pedido_id = p.id AND pd.deleted_at IS NULL
 		LEFT JOIN traspasos t ON t.pedido_id = p.id AND t.deleted_at IS NULL
 		LEFT JOIN sucursales sd ON sd.id = t.sucursal_destino_id AND sd.deleted_at IS NULL
 		WHERE p.sucursal_origen_id = ?
 		  AND p.fecha BETWEEN ? AND ?
+		  AND e.guid::text <> ?
 		  AND p.deleted_at IS NULL
 		GROUP BY p.id, p.tipo_pedido_id, tp.guid, tp.nombre, t.id, sd.nombre_sucursal
 		ORDER BY p.fecha DESC
@@ -305,7 +307,7 @@ func (o *OperacionesSucursalRepository) ObtenerResumenVentasOperacion(sucursalID
 	`, models.TipoPedidoVentaGuid, models.TipoPedidoCotizacionGuid,
 		models.TipoPedidoTraspasoGuid, models.TipoPedidoCompraGuid,
 		models.TipoPedidoBajaMercanciaGuid,
-		sucursalID, operacion.FechaInicio, fechaFin).Scan(&actividades).Error; err != nil {
+		sucursalID, operacion.FechaInicio, fechaFin, models.EstatusCanceladoGuid).Scan(&actividades).Error; err != nil {
 		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
 	}
 
@@ -387,13 +389,14 @@ func (o *OperacionesSucursalRepository) CalcularAcumuladosDia(operacion models.O
 		WHERE p.sucursal_origen_id = ?
 		  AND p.fecha BETWEEN ? AND ?
 		  AND LOWER(e.nombre) = LOWER(?)
+		  AND e.guid::text <> ?
 		  AND p.deleted_at IS NULL
 		  AND pd.deleted_at IS NULL
 		  AND tp.deleted_at IS NULL
 		  AND e.deleted_at IS NULL
 	`, models.TipoPedidoVentaGuid, models.TipoPedidoVentaGuid, models.TipoPedidoCompraGuid,
 		models.TipoPedidoBajaMercanciaGuid, models.TipoPedidoVentaGuid,
-		operacion.SucursalID, operacion.FechaInicio, fechaFin, "Completado").Scan(&venta)
+		operacion.SucursalID, operacion.FechaInicio, fechaFin, "Completado", models.EstatusCanceladoGuid).Scan(&venta)
 
 	result.ValorBrutoVentas = venta.VentasBrutas
 	result.ValorVentas = venta.Ventas
@@ -466,11 +469,12 @@ func (o *OperacionesSucursalRepository) CalcularAcumuladosDia(operacion models.O
 		WHERE p.sucursal_origen_id = ?
 		  AND pg.fecha BETWEEN ? AND ?
 		  AND tp.guid::text = ?
-		  AND LOWER(e.nombre) = LOWER(?)
+		  AND (LOWER(e.nombre) = LOWER(?) OR (p.es_credito = TRUE AND e.guid::text = ?))
+		  AND e.guid::text <> ?
 		  AND p.deleted_at IS NULL
 		GROUP BY s.clave
 	`, operacion.SucursalID, operacion.FechaInicio, fechaFin,
-		models.TipoPedidoVentaGuid, "Completado").Scan(&pagos)
+		models.TipoPedidoVentaGuid, "Completado", models.EstatusPendienteGuid, models.EstatusCanceladoGuid).Scan(&pagos)
 
 	for _, p := range pagos {
 		switch p.Clave {
@@ -497,16 +501,18 @@ func (o *OperacionesSucursalRepository) CalcularAcumuladosDia(operacion models.O
 			SELECT DISTINCT f.id, f.forma_pago_id, f.total
 			FROM facturas f
 			INNER JOIN pedidos p ON p.factura_id = f.id
+			INNER JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
 			WHERE p.sucursal_origen_id = ?
 			  AND f.fecha_factura BETWEEN ? AND ?
 			  AND LOWER(COALESCE(f.estatus, 'vigente')) = 'vigente'
 			  AND f.deleted_at IS NULL
 			  AND p.deleted_at IS NULL
+			  AND e.guid::text <> ?
 		) documento
 		INNER JOIN sat_formas_pago forma ON forma.id = documento.forma_pago_id
 		WHERE forma.deleted_at IS NULL
 		GROUP BY forma.clave
-	`, operacion.SucursalID, operacion.FechaInicio, fechaFin).Scan(&facturado)
+	`, operacion.SucursalID, operacion.FechaInicio, fechaFin, models.EstatusCanceladoGuid).Scan(&facturado)
 
 	for _, f := range facturado {
 		switch f.Clave {

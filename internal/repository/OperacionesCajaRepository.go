@@ -177,12 +177,12 @@ func (r *OperacionesCajaRepository) CalcularResumenCajero(operacionCajeroID uint
 		INNER JOIN sat_formas_pago s  ON s.id = pg.forma_id
 		INNER JOIN estatus e          ON e.id = p.estatus_id
 		WHERE p.operacion_cajero_id = ?
-		  AND LOWER(e.nombre) = LOWER(?)
+		  AND (LOWER(e.nombre) = LOWER(?) OR (p.es_credito = TRUE AND e.guid::text = ?))
 		  AND p.deleted_at IS NULL
 		  AND e.deleted_at IS NULL
 		GROUP BY s.id, s.descripcion, s.clave
 		ORDER BY s.clave
-	`, operacionCajeroID, "Completado").Scan(&pagos)
+	`, operacionCajeroID, "Completado", models.EstatusPendienteGuid).Scan(&pagos)
 
 	var result dto.ResumenCajeroDto
 	for _, p := range pagos {

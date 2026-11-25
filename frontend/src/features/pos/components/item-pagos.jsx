@@ -1,5 +1,5 @@
 import {
-    DollarSign, CreditCard, ArrowRightLeft, CheckCircle, MoreHorizontal, Trash2
+    DollarSign, CreditCard, ArrowRightLeft, CheckCircle, HandCoins, MoreHorizontal, Trash2
 } from 'lucide-react';
 import { moneyFormat } from '@/lib/helpers';
 
@@ -12,6 +12,7 @@ const ICONS_BY_CLAVE = {
     '06': { Icon: ArrowRightLeft, cls: 'text-cyan-500'    },
     '28': { Icon: CreditCard,     cls: 'text-sky-500'     },
     '29': { Icon: CreditCard,     cls: 'text-indigo-500'  },
+    'CREDITO': { Icon: HandCoins, cls: 'text-rose-500'    },
 };
 
 const DEFAULT = { Icon: MoreHorizontal, cls: 'text-muted-foreground' };

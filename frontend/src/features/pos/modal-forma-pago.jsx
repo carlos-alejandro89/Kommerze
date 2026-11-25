@@ -8,7 +8,7 @@ import {
     DialogTitle,
     DialogTrigger
 } from "@/components/ui/dialog"
-import { DollarSign, CreditCard, CheckCircle, MoreHorizontal, ArrowRightLeft, ChevronRight } from 'lucide-react';
+import { DollarSign, CreditCard, CheckCircle, MoreHorizontal, ArrowRightLeft, ChevronRight, HandCoins } from 'lucide-react';
 
 
 
@@ -42,6 +42,7 @@ const Icons = {
     'Prescripción o caducidad': MoreHorizontal,
     'A satisfacción del acreedor': MoreHorizontal,
     'Tarjeta de servicios': CreditCard,
+    'Crédito': HandCoins,
     'Aplicación de anticipos': MoreHorizontal,
     'Intermediario pagos': MoreHorizontal,
     'Por definir': MoreHorizontal,
@@ -50,6 +51,7 @@ const Icons = {
 export function ModalFormaPago({ formaPago, isActive, onClick, handleAddPayment, renderTrigger }) {
     // Fallback a MoreHorizontal si el nombre no está en el mapa
     const Icon = Icons[formaPago.Nombre] ?? MoreHorizontal;
+    const esCredito = Boolean(formaPago.EsCredito) || String(formaPago.Clave || '').trim() === 'CREDITO';
 
 
     const [open, setOpen] = useState(false);
@@ -69,7 +71,8 @@ export function ModalFormaPago({ formaPago, isActive, onClick, handleAddPayment,
             Monto:      numericAmount.toFixed(2),
             MontoRecibido: numericAmount.toFixed(2),
             Cambio:     '0.00',
-            Referencia: 'Pago realizado en caja',
+            Referencia: esCredito ? 'Crédito otorgado al cliente' : 'Pago realizado en caja',
+            EsCredito: esCredito,
         }
         handleAddPayment(data);
         setAmountReceived('');
@@ -100,7 +103,9 @@ export function ModalFormaPago({ formaPago, isActive, onClick, handleAddPayment,
                         {formaPago.Nombre}
                     </DialogTitle>
                     <DialogDescription className="text-xs font-normal text-secondary-foreground">
-                        Para proceder con el cobro, introduzca la cifra correspondiente a este método de pago.
+                        {esCredito
+                            ? 'Indica el importe que se cargará al crédito disponible del cliente.'
+                            : 'Para proceder con el cobro, introduzca la cifra correspondiente a este método de pago.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -108,7 +113,9 @@ export function ModalFormaPago({ formaPago, isActive, onClick, handleAddPayment,
                 <form onSubmit={agregarPago} className="px-6 py-1">
                     {/* Placeholder content so it's not totally empty */}
                     <div className="text-sm text-center">
-                        <label className="block text-lg font-bold text-muted-foreground mb-4 tracking-tight">Monto Recibido</label>
+                        <label className="block text-lg font-bold text-muted-foreground mb-4 tracking-tight">
+                            {esCredito ? 'Monto a crédito' : 'Monto Recibido'}
+                        </label>
                         <div className="relative">
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-bold text-muted-foreground">$</span>
                             <input

@@ -63,15 +63,22 @@ export function CartStepTwo() {
     const ObtenerTiposPedido = async () => {
         try {
             const res = await posService.obtenerTiposPedido();
-            const availableTypes = (res || []).filter(tipo => {
+            const supportedTypes = (res || []).filter(tipo => {
                 const guid = transactionGuid(tipo);
                 return guid === TRANSACTION_TYPES.VENTA.guid
                     || guid === TRANSACTION_TYPES.COTIZACION.guid
                     || guid === TRANSACTION_TYPES.TRASPASO.guid;
             });
+            const availableTypes = supportedTypes.filter(tipo => {
+                const guid = transactionGuid(tipo);
+                return guid === TRANSACTION_TYPES.VENTA.guid
+                    || guid === TRANSACTION_TYPES.COTIZACION.guid;
+            });
             setTiposPedido(availableTypes);
             const storedGuid = String(localStorage.getItem('operationTypeGuid') || '').replaceAll('"', '').toLowerCase();
-            const selected = availableTypes.find(tipo => transactionGuid(tipo) === storedGuid)
+            // Traspaso se conserva únicamente cuando el flujo fue iniciado desde
+            // su módulo; no se ofrece como opción seleccionable en este screen.
+            const selected = supportedTypes.find(tipo => transactionGuid(tipo) === storedGuid)
                 || availableTypes.find(tipo => transactionGuid(tipo) === TRANSACTION_TYPES.VENTA.guid)
                 || availableTypes[0];
             if (selected) handeSetOperationType(selected);

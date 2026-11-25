@@ -21,6 +21,28 @@ import { isCardPayment } from './components/payment-method-utils';
 import { EventsOn } from '../../../wailsjs/runtime/runtime';
 const shoppingCart = [];
 
+const CREDIT_PAYMENT_METHOD = {
+    ID: 0,
+    Clave: 'CREDITO',
+    Nombre: 'Crédito',
+    Descripcion: 'Utiliza el crédito disponible del cliente seleccionado.',
+    EsCredito: true,
+};
+
+const withCreditPaymentMethod = (methods) => {
+    const normalized = methods.map(method => {
+        const clave = String(method?.Clave ?? '').trim();
+        const nombre = String(method?.Nombre ?? '').trim().toLowerCase();
+        return clave === '29' || nombre === 'tarjeta de servicios'
+            ? CREDIT_PAYMENT_METHOD
+            : method;
+    });
+
+    return normalized.some(method => method.ID === CREDIT_PAYMENT_METHOD.ID)
+        ? normalized
+        : [...normalized, CREDIT_PAYMENT_METHOD];
+};
+
 const netPaySaleTransaction = (payload) => {
     const service = window?.go?.main?.App?.NetPaySaleTransaction;
     if (typeof service !== 'function') {
@@ -104,7 +126,7 @@ export function CartStepThree() {
                 // res.data es el array de formas de pago del catálogo SAT
                 const data = res?.data || [];
                 if (data.length > 0) {
-                    setFormaPago(data);
+                    setFormaPago(withCreditPaymentMethod(data));
                 } else {
                     setFormaPago([]);
                     toast.warning('No hay formas de pago sincronizadas. Ejecuta la sincronización de catálogos.');
@@ -154,6 +176,7 @@ export function CartStepThree() {
     }, 0);
 
     const totalRecibido = pagosAplicados.reduce((suma, item) => {
+        if (item.ID === CREDIT_PAYMENT_METHOD.ID || item.EsCredito) return suma;
         return suma + parseFloat(item.MontoRecibido || item.Monto || 0)
     }, 0);
 
