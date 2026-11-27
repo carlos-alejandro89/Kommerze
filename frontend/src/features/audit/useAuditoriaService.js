@@ -12,11 +12,13 @@ export const useAuditoriaService = () => {
     };
 
     const verificarAuditoriaEnCurso = async () => ServiceVerificarAuditoriasEnCurso();
+	const prepararAuditoria = async () => window.go.main.App.ServicePrepararAuditoria();
 
     return {
         obtenerResumenInventario,
         iniciarAuditoria,
-        verificarAuditoriaEnCurso
+        verificarAuditoriaEnCurso,
+		prepararAuditoria,
     }
 }
 

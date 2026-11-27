@@ -4,6 +4,7 @@ import (
 	"BitComercio/internal/models"
 	"BitComercio/internal/repository"
 	"BitComercio/internal/repository/dto"
+	reportmodels "BitComercio/internal/usecases/reports/models"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -46,6 +47,10 @@ func (a *AuditoriaService) ObtenerResumenInventario() *dto.ResponseDto {
 	return a.auditoriaRepo.ObtenerResumenInventario()
 }
 
+func (a *AuditoriaService) PrepararAuditoria() *dto.ResponseDto {
+	return a.auditoriaRepo.PrepararAuditoria()
+}
+
 func (a *AuditoriaService) VerificarAuditoriasEnCurso() *dto.ResponseDto {
 	res := a.auditoriaRepo.VerificarAuditoriasEnCurso()
 	if res != nil && res.Success {
@@ -64,6 +69,46 @@ func (a *AuditoriaService) IniciarAuditoria(sucursalGuid string, usuarioEncargad
 		}
 	}
 	return res
+}
+
+func (a *AuditoriaService) IniciarAuditoriaConAlcance(request dto.IniciarAuditoriaRequestDto) *dto.ResponseDto {
+	res := a.auditoriaRepo.IniciarAuditoriaConAlcance(request)
+	if res != nil && res.Success {
+		if auditoriaGuid := auditoriaGuidFromData(res.Data); auditoriaGuid != "" {
+			a.ConnectWS(auditoriaGuid)
+		}
+	}
+	return res
+}
+
+func (a *AuditoriaService) FinalizarAuditoria(request dto.FinalizarAuditoriaRequestDto) *dto.ResponseDto {
+	res := a.auditoriaRepo.FinalizarAuditoria(request)
+	if res != nil && res.Success {
+		a.DisconnectWS()
+	}
+	return res
+}
+
+func (a *AuditoriaService) ConciliarAuditoria(auditoriaGuid string) *dto.ResponseDto {
+	res := a.auditoriaRepo.ConciliarAuditoria(auditoriaGuid)
+	if res != nil && res.Success {
+		a.DisconnectWS()
+	}
+	return res
+}
+
+func (a *AuditoriaService) ResultadoReporte(auditoriaGuid, responsable string, ajusto bool) (*reportmodels.AuditResult, error) {
+	return a.auditoriaRepo.ResultadoReporte(auditoriaGuid, responsable, ajusto)
+}
+
+func (a *AuditoriaService) DisconnectWS() {
+	a.wsMu.Lock()
+	defer a.wsMu.Unlock()
+	if a.wsCancel != nil {
+		a.wsCancel()
+	}
+	a.wsCancel = nil
+	a.wsGuid = ""
 }
 
 func auditoriaGuidFromData(data any) string {
@@ -209,7 +254,6 @@ func (a *AuditoriaService) handleWsMessage(raw []byte) {
 	if a.ctx != nil {
 		producto := a.auditoriaRepo.ConsultaProductoAuditoria(conteo.GuidNivel)
 		if producto != nil {
-			runtime.EventsEmit(a.ctx, "auditoria_conteo_actualizado", conteo.Conteo)
 			runtime.EventsEmit(a.ctx, "auditoria_conteo_actualizado", dto.AuditoriaConteoDto{Producto: producto, Conteo: conteo.Conteo})
 
 		}

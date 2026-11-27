@@ -196,6 +196,11 @@ func (r *PosRepository) CancelarVenta(pedidoGuid string) (*dto.ResponseDto, erro
 		if estatusConfirmado != cancelado.ID {
 			return fmt.Errorf("el estatus Cancelado no quedó aplicado a la venta")
 		}
+		if err := tx.Model(&models.CuentaPorCobrar{}).
+			Where("pedido_id = ? AND deleted_at IS NULL", pedido.ID).
+			Updates(map[string]any{"estatus_id": cancelado.ID, "sync": false}).Error; err != nil {
+			return fmt.Errorf("no se pudo cancelar la cuenta por cobrar: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -731,27 +736,24 @@ func (r *PosRepository) validarCreditoDisponible(tx *gorm.DB, cliente *models.Cl
 
 	var saldoPendiente decimal.Decimal
 	err := tx.Raw(`
-		WITH totales AS (
-			SELECT p.id,
-			       COALESCE(SUM((pd.precio_venta * pd.cantidad) - COALESCE(pd.descuento, 0)), 0) AS total
-			FROM pedidos p
-			JOIN pedido_detalle pd ON pd.pedido_id = p.id AND pd.deleted_at IS NULL
-			JOIN estatus e ON e.id = p.estatus_id AND e.deleted_at IS NULL
-			WHERE p.cliente_id = ?
-			  AND p.es_credito = TRUE
-			  AND e.guid::text = ?
-			  AND p.deleted_at IS NULL
-			GROUP BY p.id
-		), pagos_recibidos AS (
-			SELECT pg.pedido_id, COALESCE(SUM(pg.monto), 0) AS pagado
-			FROM pagos pg
-			WHERE pg.forma_id IS NOT NULL AND pg.deleted_at IS NULL
-			GROUP BY pg.pedido_id
+		WITH cuentas AS (
+			SELECT cc.id, cc.importe_original FROM cuentas_por_cobrar cc JOIN estatus e ON e.id=cc.estatus_id
+			WHERE cc.cliente_id=? AND cc.deleted_at IS NULL AND LOWER(e.nombre)<>'cancelado'
+		), aplicaciones AS (
+			SELECT ac.cuenta_id, SUM(ac.monto_aplicado) aplicado FROM aplicaciones_cobro ac
+			JOIN cobros_cliente co ON co.id=ac.cobro_id
+			WHERE co.cancelado=FALSE AND ac.deleted_at IS NULL AND co.deleted_at IS NULL GROUP BY ac.cuenta_id
+		), historicas AS (
+			SELECT GREATEST(
+				(SELECT COALESCE(SUM(pd.cantidad*pd.precio_venta-pd.descuento),0) FROM pedido_detalle pd WHERE pd.pedido_id=p.id AND pd.deleted_at IS NULL)
+				- (SELECT COALESCE(SUM(pg.monto),0) FROM pagos pg WHERE pg.pedido_id=p.id AND pg.forma_id IS NOT NULL AND pg.deleted_at IS NULL), 0) saldo
+			FROM pedidos p JOIN estatus e ON e.id=p.estatus_id
+			WHERE p.cliente_id=? AND p.es_credito=TRUE AND p.deleted_at IS NULL AND LOWER(e.nombre)<>'cancelado'
+			AND NOT EXISTS (SELECT 1 FROM cuentas_por_cobrar cc WHERE cc.pedido_id=p.id AND cc.deleted_at IS NULL)
 		)
-		SELECT COALESCE(SUM(GREATEST(t.total - COALESCE(pr.pagado, 0), 0)), 0)
-		FROM totales t
-		LEFT JOIN pagos_recibidos pr ON pr.pedido_id = t.id
-	`, cliente.ID, models.EstatusPendienteGuid).Scan(&saldoPendiente).Error
+		SELECT COALESCE((SELECT SUM(GREATEST(c.importe_original-COALESCE(a.aplicado,0),0)) FROM cuentas c LEFT JOIN aplicaciones a ON a.cuenta_id=c.id),0)
+		+ COALESCE((SELECT SUM(saldo) FROM historicas),0)
+	`, cliente.ID, cliente.ID).Scan(&saldoPendiente).Error
 	if err != nil {
 		return fmt.Errorf("no fue posible consultar el crédito utilizado: %w", err)
 	}
@@ -977,6 +979,25 @@ func (r *PosRepository) ConfirmarTransaccion(
 		if tipoGuid == models.TipoPedidoVentaGuid {
 			if err := r.RegistrarPagos(pagosAplicados, totalPedido, &pedido, tx); err != nil {
 				return err
+			}
+			if esCredito {
+				var estatusCuenta models.Estatus
+				nombreEstatus := "Pendiente"
+				fechaVencimiento := pedido.Fecha.AddDate(0, 0, clienteModel.DiasCredito)
+				if !fechaVencimiento.After(time.Now()) {
+					nombreEstatus = "Vencida"
+				}
+				if err := tx.Where("LOWER(nombre)=LOWER(?) AND deleted_at IS NULL", nombreEstatus).First(&estatusCuenta).Error; err != nil {
+					return fmt.Errorf("estatus de cuenta %s no encontrado: %w", nombreEstatus, err)
+				}
+				cuenta := models.CuentaPorCobrar{
+					ClienteID: clienteModel.ID, PedidoID: pedido.ID, EstatusID: estatusCuenta.ID,
+					ImporteOriginal: creditoSolicitado, FechaEmision: pedido.Fecha,
+					FechaVencimiento: fechaVencimiento, Sync: false,
+				}
+				if err := tx.Create(&cuenta).Error; err != nil {
+					return fmt.Errorf("no se pudo crear la cuenta por cobrar: %w", err)
+				}
 			}
 		}
 

@@ -38,6 +38,12 @@ export function ServiceCerrarCaja(arg1:dto.CerrarCajaDto):Promise<dto.ResponseDt
 
 export function ServiceCerrarOperacionSucursal(arg1:dto.CerrarOperacionSucursalDto):Promise<dto.ResponseDto>;
 
+export function ServiceCobranzaDashboard():Promise<dto.CobranzaDashboardDto>;
+
+export function ServiceCobranzaDetalle(arg1:string):Promise<dto.CobranzaDetalleDto>;
+
+export function ServiceConciliarAuditoria(arg1:string):Promise<dto.ResponseDto>;
+
 export function ServiceConfigureCloud(arg1:string,arg2:string,arg3:string):Promise<dto.ResponseDto>;
 
 export function ServiceConfirmarTransaccion(arg1:any,arg2:Array<dto.PagosAplicadosDto>,arg3:Array<dto.PedidoProductoDto>,arg4:any,arg5:any,arg6:any,arg7:string):Promise<dto.ResponseDto>;
@@ -70,15 +76,21 @@ export function ServiceDeleteReceiptLogo():Promise<void>;
 
 export function ServiceEjecutarConversion(arg1:dto.EjecutarConversionDto):Promise<dto.ResultadoConversionDto>;
 
+export function ServiceEmailCobranzaReceipt(arg1:string,arg2:string):Promise<void>;
+
 export function ServiceEmailReceipt(arg1:string,arg2:string):Promise<void>;
 
 export function ServiceEmitirFacturacion(arg1:dto.EmitirFacturacionRequestDto):Promise<dto.FacturacionResultadoDto>;
 
 export function ServiceEnviarFacturaCorreo(arg1:dto.EnviarFacturaEmailRequestDto):Promise<void>;
 
+export function ServiceFinalizarAuditoria(arg1:dto.FinalizarAuditoriaRequestDto):Promise<dto.ResponseDto>;
+
 export function ServiceGenerarFacturacionGlobal(arg1:number):Promise<dto.ResponseDto>;
 
 export function ServiceGenerateAuditReport(arg1:models.AuditReportRequest):Promise<models.AuditReportOutput>;
+
+export function ServiceGenerateCobranzaReceipt(arg1:string):Promise<models.DocumentOutput>;
 
 export function ServiceGenerateConversionReport(arg1:string):Promise<models.DocumentOutput>;
 
@@ -136,6 +148,8 @@ export function ServiceGuardarProveedor(arg1:dto.GuardarProveedorDto):Promise<dt
 
 export function ServiceIniciarAuditoria(arg1:string,arg2:string):Promise<dto.ResponseDto>;
 
+export function ServiceIniciarAuditoriaConAlcance(arg1:dto.IniciarAuditoriaRequestDto):Promise<dto.ResponseDto>;
+
 export function ServiceInitializeDatabase(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:string,arg7:string):Promise<dto.ResponseDto>;
 
 export function ServiceInstallAvailableUpdate():Promise<void>;
@@ -182,11 +196,17 @@ export function ServiceObtenerValorInventario():Promise<dto.ResponseDto>;
 
 export function ServiceOpenInvoiceLocation(arg1:string):Promise<void>;
 
+export function ServicePrepararAuditoria():Promise<dto.ResponseDto>;
+
 export function ServicePrepararFacturacion(arg1:string):Promise<dto.FacturacionPreparacionDto>;
+
+export function ServicePrintCobranzaReceipt(arg1:string):Promise<void>;
 
 export function ServicePrintReceipt(arg1:string):Promise<models.DocumentOutput>;
 
 export function ServiceRefreshTodayStock(arg1:number):Promise<void>;
+
+export function ServiceRegistrarCobro(arg1:dto.RegistrarCobroDto):Promise<dto.CobranzaResultadoDto>;
 
 export function ServiceResetPassword(arg1:string,arg2:string):Promise<models.Usuario>;
 

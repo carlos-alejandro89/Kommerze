@@ -169,6 +169,73 @@ func (a *App) clientesService() interface {
 	return a.services.Clientes
 }
 
+func (a *App) cobranzaService() interface {
+	Dashboard() (*dto.CobranzaDashboardDto, error)
+	Detalle(string) (*dto.CobranzaDetalleDto, error)
+	Registrar(dto.RegistrarCobroDto) (*dto.CobranzaResultadoDto, error)
+	Comprobante(string) (*reportmodels.Receipt, error)
+} {
+	if a.services.CajaProxy != nil {
+		return a.services.CajaProxy
+	}
+	return a.services.Cobranza
+}
+
+func (a *App) ServiceCobranzaDashboard() (*dto.CobranzaDashboardDto, error) {
+	return a.cobranzaService().Dashboard()
+}
+
+func (a *App) ServiceCobranzaDetalle(clienteGuid string) (*dto.CobranzaDetalleDto, error) {
+	return a.cobranzaService().Detalle(clienteGuid)
+}
+
+func (a *App) ServiceRegistrarCobro(request dto.RegistrarCobroDto) (*dto.CobranzaResultadoDto, error) {
+	return a.cobranzaService().Registrar(request)
+}
+
+func (a *App) ServiceGenerateCobranzaReceipt(cobroGuid string) (*reportmodels.DocumentOutput, error) {
+	receipt, err := a.cobranzaService().Comprobante(cobroGuid)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := services.LoadKommerzConfig()
+	if err != nil {
+		return nil, err
+	}
+	applyReceiptConfig(receipt, cfg.Receipt)
+	pdf, err := renders.RenderReceiptPDF(*receipt)
+	if err != nil {
+		return nil, err
+	}
+	return &reportmodels.DocumentOutput{Kind: "pdf", FileName: "comprobante-abono-" + receipt.Folio + ".pdf", DataBase64: base64.StdEncoding.EncodeToString(pdf)}, nil
+}
+
+func (a *App) ServicePrintCobranzaReceipt(cobroGuid string) error {
+	receipt, err := a.cobranzaService().Comprobante(cobroGuid)
+	if err != nil {
+		return err
+	}
+	cfg, err := services.LoadKommerzConfig()
+	if err != nil {
+		return err
+	}
+	applyReceiptConfig(receipt, cfg.Receipt)
+	return services.PrintReceipt(*receipt, cfg.Receipt)
+}
+
+func (a *App) ServiceEmailCobranzaReceipt(cobroGuid, recipient string) error {
+	receipt, err := a.cobranzaService().Comprobante(cobroGuid)
+	if err != nil {
+		return err
+	}
+	cfg, err := services.LoadKommerzConfig()
+	if err != nil {
+		return err
+	}
+	applyReceiptConfig(receipt, cfg.Receipt)
+	return services.EmailReceipt(*receipt, recipient, cfg.Receipt)
+}
+
 func (a *App) proveedoresService() interface {
 	BuscarProveedores(string) ([]dto.ProveedorFiscalDto, error)
 	BuscarEntidadFiscalPorRFC(string) (*dto.ProveedorFiscalDto, error)
@@ -798,7 +865,7 @@ func applyReceiptConfig(receipt *reportmodels.Receipt, cfg services.ReceiptConfi
 	receipt.MostrarTelefono = cfg.ShowBranchPhone
 	receipt.MostrarCorreo = cfg.ShowBranchEmail
 	receipt.Leyendas = cfg.Legends
-	receipt.LeyendaGrupos = receiptLegendGroups(cfg.LegendGroups)
+	receipt.LeyendaGrupos = append(receiptLegendGroups(cfg.LegendGroups), receipt.LeyendaGrupos...)
 }
 
 func receiptLegendGroups(groups []services.ReceiptLegendGroup) []reportmodels.ReceiptLegendGroup {
@@ -911,6 +978,13 @@ func (a *App) ServiceObtenerResumenInventario() *dto.ResponseDto {
 	return a.services.Auditoria.ObtenerResumenInventario()
 }
 
+func (a *App) ServicePrepararAuditoria() *dto.ResponseDto {
+	if a.services.Auditoria == nil {
+		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
+	}
+	return a.services.Auditoria.PrepararAuditoria()
+}
+
 func (a *App) ServiceVerificarAuditoriasEnCurso() *dto.ResponseDto {
 	if a.services.Auditoria == nil {
 		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
@@ -923,6 +997,61 @@ func (a *App) ServiceIniciarAuditoria(sucursalGuid string, usuarioEncargadoGuid 
 		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
 	}
 	return a.services.Auditoria.IniciarAuditoria(sucursalGuid, usuarioEncargadoGuid)
+}
+
+func (a *App) ServiceIniciarAuditoriaConAlcance(request dto.IniciarAuditoriaRequestDto) *dto.ResponseDto {
+	if a.services.Auditoria == nil {
+		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
+	}
+	return a.services.Auditoria.IniciarAuditoriaConAlcance(request)
+}
+
+func (a *App) ServiceFinalizarAuditoria(request dto.FinalizarAuditoriaRequestDto) *dto.ResponseDto {
+	if a.services.Auditoria == nil {
+		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
+	}
+	return a.services.Auditoria.FinalizarAuditoria(request)
+}
+
+func (a *App) ServiceConciliarAuditoria(auditoriaGuid string) *dto.ResponseDto {
+	if a.services.Auditoria == nil {
+		return dto.NewResponseDto(false, "No disponible en modo Caja", nil, nil)
+	}
+	return a.services.Auditoria.ConciliarAuditoria(auditoriaGuid)
+}
+
+func (a *App) ServiceGenerateAuditResultPDF(auditoriaGuid, responsable string, ajusto bool) (*reportmodels.DocumentOutput, error) {
+	if a.services.Auditoria == nil {
+		return nil, fmt.Errorf("No disponible en modo Caja")
+	}
+	report, err := a.services.Auditoria.ResultadoReporte(auditoriaGuid, responsable, ajusto)
+	if err != nil {
+		return nil, err
+	}
+	pdf, err := renders.RenderAuditResultPDF(*report)
+	if err != nil {
+		return nil, err
+	}
+	return &reportmodels.DocumentOutput{Kind: "pdf", FileName: "resultado-auditoria-" + report.Folio[:8] + ".pdf", DataBase64: base64.StdEncoding.EncodeToString(pdf)}, nil
+}
+
+func (a *App) ServiceEmailAuditResultPDF(auditoriaGuid, responsable string, ajusto bool, recipient string) error {
+	if a.services.Auditoria == nil {
+		return fmt.Errorf("No disponible en modo Caja")
+	}
+	report, err := a.services.Auditoria.ResultadoReporte(auditoriaGuid, responsable, ajusto)
+	if err != nil {
+		return err
+	}
+	pdf, err := renders.RenderAuditResultPDF(*report)
+	if err != nil {
+		return err
+	}
+	cfg, err := services.LoadKommerzConfig()
+	if err != nil {
+		return err
+	}
+	return services.EmailPDFDocument(recipient, "Resultado de auditoría "+report.Folio[:8], "resultado-auditoria-"+report.Folio[:8]+".pdf", "Adjuntamos el resultado de la auditoría. El reporte contiene únicamente los productos con diferencias.", pdf, cfg.Receipt)
 }
 
 // ── Operaciones Sucursal (solo Servidor Local) ────────────────────────────────

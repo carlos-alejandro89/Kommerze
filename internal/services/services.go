@@ -31,6 +31,7 @@ type Services struct {
 	Facturacion         *FacturacionService
 	Conversiones        *ConversionService
 	Reports             *ReportsService
+	Cobranza            *CobranzaService
 	// En modo Caja, los servicios directos quedan nil; se usa CajaProxy.
 	CajaProxy *CajaProxyService
 }
@@ -88,12 +89,13 @@ func NewServices(db *gorm.DB, ctx context.Context, cfg *KommerzConfig) *Services
 	facturacion := NewFacturacionService(db)
 	conversiones := NewConversionService(db)
 	reports := NewReportsService(db)
+	cobranza := NewCobranzaService(db, apiURL, cloudClient)
 	operacionesCaja := NewOperacionesCajaService(db)
 	operacionesSucursal := NewOperacionesSucursalService(db)
 	netPayService := NewNetPayService(netPayBaseURL, apiURL, cloudClient)
 
 	// Levantar servidor HTTP interno para que las Cajas se conecten
-	localServer := NewLocalServerService(db, pos, auth, catalogos, clientes, proveedores, compras, cotizacion, receipt, facturacion, conversiones, reports, operacionesSucursal, operacionesCaja)
+	localServer := NewLocalServerService(db, pos, auth, catalogos, clientes, proveedores, compras, cotizacion, receipt, facturacion, conversiones, reports, cobranza, operacionesSucursal, operacionesCaja)
 	cotizacion.SetBroadcast(localServer.BroadcastToClients)
 	cotizacion.SetPedidoSync(pos.SyncPedido)
 	go localServer.Start(":8989")
@@ -110,6 +112,7 @@ func NewServices(db *gorm.DB, ctx context.Context, cfg *KommerzConfig) *Services
 	localServer.SetSyncService(syncSvc)
 	StartSyncOperacionesTicker(db, syncSvc)
 	StartSyncPedidosTicker(pos)
+	StartSyncCobranzaTicker(cobranza)
 
 	return &Services{
 		Sync:                syncSvc,
@@ -132,5 +135,6 @@ func NewServices(db *gorm.DB, ctx context.Context, cfg *KommerzConfig) *Services
 		Facturacion:         facturacion,
 		Conversiones:        conversiones,
 		Reports:             reports,
+		Cobranza:            cobranza,
 	}
 }

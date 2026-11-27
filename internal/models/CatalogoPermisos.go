@@ -148,6 +148,13 @@ func CatalogoPermisosSistema() []DefinicionModuloPermiso {
 			permiso("configuracion.sincronizar", "Sincronizar con Cloud"),
 			permiso("configuracion.importar_inventario", "Importar inventario"),
 		),
+		modulo("cobranza", "Cobranza", "Consulta y gestion de cuentas por cobrar.", 150,
+			permiso("cobranza.acceder", "Acceder a cobranza"),
+			permiso("cobranza.ver_detalle", "Ver detalle de cuentas"),
+			permiso("cobranza.registrar", "Registrar cobro"),
+			permiso("cobranza.bloquear_cuenta", "Bloquear o liberar cuenta"),
+			permiso("cobranza.cancelar", "Cancelar cobro"),
+		),
 	}
 }
 

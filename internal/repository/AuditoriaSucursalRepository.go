@@ -3,6 +3,7 @@ package repository
 import (
 	"BitComercio/internal/models"
 	"BitComercio/internal/repository/dto"
+	reportmodels "BitComercio/internal/usecases/reports/models"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type AuditoriaSucursalRepository struct {
@@ -23,6 +26,7 @@ type AuditoriaSucursalRepository struct {
 
 type AuditoriaCloudClient interface {
 	Post(url string, contentType string, body io.Reader) (*http.Response, error)
+	Do(req *http.Request) (*http.Response, error)
 }
 
 func NewAuditoriaSucursalRepository(apiBaseURL string, db *gorm.DB, cloudClient AuditoriaCloudClient) *AuditoriaSucursalRepository {
@@ -59,6 +63,27 @@ func (a *AuditoriaSucursalRepository) ObtenerResumenInventario() *dto.ResponseDt
 		resumen,
 		nil,
 	)
+}
+
+func (a *AuditoriaSucursalRepository) PrepararAuditoria() *dto.ResponseDto {
+	var productos []dto.AuditoriaProductoDto
+	err := a.db.Raw(`
+		SELECT ne.guid::text guid, COALESCE(NULLIF(ne.codigo,''), ne.codigo_barra, '') codigo,
+		p.descripcion, COALESCE(e.empaque,'Sin empaque') empaque,
+		COALESCE(m.nombre_marca,'Sin marca') marca, COALESCE(l.nombre_linea,'Sin línea') linea,
+		sp.existencia, sp.precio_venta, sp.precio_venta2
+		FROM sucursal_producto sp
+		JOIN nivel_empaque ne ON ne.id=sp.nivel_id AND ne.deleted_at IS NULL
+		JOIN productos p ON p.id=ne.producto_id AND p.deleted_at IS NULL
+		LEFT JOIN empaques e ON e.id=ne.empaque_id AND e.deleted_at IS NULL
+		LEFT JOIN marcas m ON m.id=p.marca_id AND m.deleted_at IS NULL
+		LEFT JOIN lineas l ON l.id=p.linea_id AND l.deleted_at IS NULL
+		WHERE sp.deleted_at IS NULL AND ne.activo=TRUE
+		ORDER BY m.nombre_marca,l.nombre_linea,p.descripcion,e.empaque`).Scan(&productos).Error
+	if err != nil {
+		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
+	}
+	return dto.NewResponseDto(true, "Productos disponibles para auditoría", productos, nil)
 }
 
 func (a *AuditoriaSucursalRepository) GuardarConteoCloud(conteo dto.AuditoriaConteoWsDto) error {
@@ -130,7 +155,7 @@ func (a *AuditoriaSucursalRepository) VerificarAuditoriasEnCurso() *dto.Response
 	if auditoria.Guid != uuid.Nil {
 		fmt.Println("Ya existe una auditoria en curso")
 
-		err := a.db.Raw("SELECT guid, codigo, descripcion, empaque,en_existencia as existencia, pventa as precio_venta FROM vw_auditoria_producto Where auditoria_id = ?", auditoria.ID).Scan(&productos).Error
+		err := a.db.Raw(`SELECT ne.guid::text guid, COALESCE(NULLIF(ne.codigo,''),ne.codigo_barra,'') codigo, p.descripcion, COALESCE(e.empaque,'Sin empaque') empaque, ap.en_existencia existencia, ap.pventa precio_venta, ap.conteo_fisico, (ap.updated_at > ap.created_at) contado FROM auditoria_producto ap JOIN nivel_empaque ne ON ne.id=ap.nivel_id JOIN productos p ON p.id=ne.producto_id LEFT JOIN empaques e ON e.id=ne.empaque_id WHERE ap.auditoria_id=? AND ap.deleted_at IS NULL ORDER BY p.descripcion,e.empaque`, auditoria.ID).Scan(&productos).Error
 		if err != nil {
 			fmt.Println("error en la consulta de productos", err.Error())
 			return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
@@ -150,6 +175,10 @@ func (a *AuditoriaSucursalRepository) VerificarAuditoriasEnCurso() *dto.Response
 }
 
 func (a *AuditoriaSucursalRepository) IniciarAuditoria(sucursalGuid string, usuarioEncargadoGuid string) *dto.ResponseDto {
+	return a.IniciarAuditoriaConAlcance(dto.IniciarAuditoriaRequestDto{SucursalGuid: sucursalGuid, UsuarioEncargadoGuid: usuarioEncargadoGuid})
+}
+
+func (a *AuditoriaSucursalRepository) IniciarAuditoriaConAlcance(request dto.IniciarAuditoriaRequestDto) *dto.ResponseDto {
 
 	existeAuditoria := a.VerificarAuditoriasEnCurso()
 	if existeAuditoria.Success {
@@ -157,15 +186,22 @@ func (a *AuditoriaSucursalRepository) IniciarAuditoria(sucursalGuid string, usua
 	}
 
 	var productos []dto.AuditoriaProductoDto
-	err := a.db.Raw("SELECT guid, codigo, descripcion, empaque,existencia, precio_venta, precio_venta2 FROM vw_inventario_productos").Scan(&productos).Error
+	query := a.db.Raw("SELECT guid, codigo, descripcion, empaque, existencia, precio_venta, precio_venta2 FROM vw_inventario_productos")
+	if len(request.NivelGuids) > 0 {
+		query = a.db.Raw("SELECT guid, codigo, descripcion, empaque, existencia, precio_venta, precio_venta2 FROM vw_inventario_productos WHERE guid IN ?", request.NivelGuids)
+	}
+	err := query.Scan(&productos).Error
 	if err != nil {
 		fmt.Println(err.Error(), "error en la consulta de productos")
 		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
 	}
+	if len(productos) == 0 {
+		return dto.NewResponseDto(false, "selecciona al menos un producto para iniciar la auditoría", nil, []string{"el alcance de la auditoría está vacío"})
+	}
 
 	payload, err := json.Marshal(map[string]interface{}{
-		"sucursalGuid":         sucursalGuid,
-		"usuarioEncargadoGuid": usuarioEncargadoGuid,
+		"sucursalGuid":         request.SucursalGuid,
+		"usuarioEncargadoGuid": request.UsuarioEncargadoGuid,
 		"productos":            productos,
 	})
 
@@ -277,6 +313,148 @@ func (a *AuditoriaSucursalRepository) IniciarAuditoria(sucursalGuid string, usua
 		nil,
 		nil,
 	)
+}
+
+func (a *AuditoriaSucursalRepository) FinalizarAuditoria(request dto.FinalizarAuditoriaRequestDto) *dto.ResponseDto {
+	auditoriaGuid, err := uuid.Parse(request.AuditoriaGuid)
+	if err != nil {
+		return dto.NewResponseDto(false, "identificador de auditoría inválido", nil, []string{err.Error()})
+	}
+	resultado := dto.AuditoriaResultadoDto{AuditoriaGuid: auditoriaGuid.String(), AjustoExistencias: request.AjustarExistencias, FechaFinalizacion: time.Now(), Productos: []dto.AuditoriaResultadoProductoDto{}}
+	err = a.db.Transaction(func(tx *gorm.DB) error {
+		var auditoria models.Auditoria
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("guid=? AND deleted_at IS NULL", auditoriaGuid).First(&auditoria).Error; err != nil {
+			return fmt.Errorf("auditoría local no encontrada: %w", err)
+		}
+		if err := tx.Raw(`SELECT ne.guid::text nivel_guid, COALESCE(NULLIF(ne.codigo,''),ne.codigo_barra,'') codigo, p.descripcion, COALESCE(e.empaque,'Sin empaque') empaque, ap.en_existencia existencia, ap.conteo_fisico, ap.conteo_fisico-ap.en_existencia diferencia, ap.pventa precio_venta FROM auditoria_producto ap JOIN nivel_empaque ne ON ne.id=ap.nivel_id JOIN productos p ON p.id=ne.producto_id LEFT JOIN empaques e ON e.id=ne.empaque_id WHERE ap.auditoria_id=? AND ap.deleted_at IS NULL ORDER BY p.descripcion,e.empaque`, auditoria.ID).Scan(&resultado.Productos).Error; err != nil {
+			return err
+		}
+		if request.AjustarExistencias {
+			for _, item := range resultado.Productos {
+				var inventario models.SucursalProducto
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Joins("JOIN nivel_empaque ne ON ne.id=sucursal_producto.nivel_id").Where("ne.guid=? AND sucursal_producto.deleted_at IS NULL", item.NivelGuid).First(&inventario).Error; err != nil {
+					return err
+				}
+				anterior := inventario.Existencia
+				nuevo := decimal.NewFromFloat(item.ConteoFisico)
+				diferencia := nuevo.Sub(anterior)
+				if err := tx.Model(&inventario).Updates(map[string]any{"existencia": nuevo, "sync": false}).Error; err != nil {
+					return err
+				}
+				dia := fechaLocal(time.Now())
+				movimiento := models.MovimientoDiarioStock{FechaRegistro: dia, NivelID: inventario.NivelID, InventarioInicial: anterior, AjustesAuditoria: diferencia, InventarioFinal: nuevo}
+				if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "fecha_registro"}, {Name: "nivel_id"}}, DoUpdates: clause.Assignments(map[string]any{"ajustes_auditoria": gorm.Expr("movimiento_diario_stock.ajustes_auditoria + ?", diferencia), "inventario_final": nuevo, "updated_at": time.Now()})}).Create(&movimiento).Error; err != nil {
+					return err
+				}
+			}
+		}
+		terminado := uint(13)
+		return tx.Model(&auditoria).Updates(map[string]any{"estatus_id": terminado, "fecha": resultado.FechaFinalizacion, "sincronizado": true}).Error
+	})
+	if err != nil {
+		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
+	}
+	return dto.NewResponseDto(true, "Auditoría finalizada correctamente", resultado, nil)
+}
+
+func (a *AuditoriaSucursalRepository) ConciliarAuditoria(auditoriaGuid string) *dto.ResponseDto {
+	guid, err := uuid.Parse(auditoriaGuid)
+	if err != nil {
+		return dto.NewResponseDto(false, "identificador de auditoría inválido", nil, []string{err.Error()})
+	}
+	finishRequest, _ := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/auditoria/%s/finalizar", a.apiBaseURL, guid), nil)
+	finishResponse, err := a.cloudClient.Do(finishRequest)
+	if err != nil {
+		return dto.NewResponseDto(false, "no se pudo finalizar el conteo en cloud: "+err.Error(), nil, []string{err.Error()})
+	}
+	defer finishResponse.Body.Close()
+	if (finishResponse.StatusCode < 200 || finishResponse.StatusCode >= 300) && finishResponse.StatusCode != http.StatusConflict {
+		body, _ := io.ReadAll(finishResponse.Body)
+		return dto.NewResponseDto(false, fmt.Sprintf("cloud respondió status %d: %s", finishResponse.StatusCode, string(body)), nil, []string{string(body)})
+	}
+	detailRequest, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/auditoria/%s/productos/listar", a.apiBaseURL, guid), nil)
+	detailResponse, err := a.cloudClient.Do(detailRequest)
+	if err != nil {
+		return dto.NewResponseDto(false, "no se pudo obtener el resultado de cloud: "+err.Error(), nil, []string{err.Error()})
+	}
+	defer detailResponse.Body.Close()
+	if detailResponse.StatusCode < 200 || detailResponse.StatusCode >= 300 {
+		body, _ := io.ReadAll(detailResponse.Body)
+		return dto.NewResponseDto(false, fmt.Sprintf("cloud respondió status %d: %s", detailResponse.StatusCode, string(body)), nil, []string{string(body)})
+	}
+	var cloudResult struct {
+		Success bool   `json:"success"`
+		Message string `json:"mensaje"`
+		Data    []struct {
+			NivelGuid      string  `json:"nivelGuid"`
+			Codigo         string  `json:"codigo"`
+			Descripcion    string  `json:"descripcion"`
+			NombreEmpaque  string  `json:"nombreEmpaque"`
+			Existencia     float64 `json:"existencia"`
+			ExistenciaReal float64 `json:"existenciaReal"`
+			PrecioVenta    float64 `json:"precioVenta"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(detailResponse.Body).Decode(&cloudResult); err != nil {
+		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
+	}
+	if !cloudResult.Success {
+		return dto.NewResponseDto(false, cloudResult.Message, nil, []string{cloudResult.Message})
+	}
+	resultado := dto.AuditoriaResultadoDto{AuditoriaGuid: guid.String(), FechaFinalizacion: time.Now(), Productos: make([]dto.AuditoriaResultadoProductoDto, 0, len(cloudResult.Data))}
+	err = a.db.Transaction(func(tx *gorm.DB) error {
+		var auditoria models.Auditoria
+		if err := tx.Where("guid=? AND deleted_at IS NULL", guid).First(&auditoria).Error; err != nil {
+			return err
+		}
+		for _, item := range cloudResult.Data {
+			var nivel models.NivelEmpaque
+			if err := tx.Where("guid=? AND deleted_at IS NULL", item.NivelGuid).First(&nivel).Error; err != nil {
+				return err
+			}
+			var auditProduct models.AuditoriaProducto
+			findResult := tx.Where("auditoria_id=? AND nivel_id=? AND deleted_at IS NULL", auditoria.ID, nivel.ID).First(&auditProduct)
+			if errors.Is(findResult.Error, gorm.ErrRecordNotFound) {
+				auditProduct = models.AuditoriaProducto{AuditoriaId: auditoria.ID, NivelID: nivel.ID, EnExistencia: item.Existencia, ConteoFisico: item.ExistenciaReal, PrecioVenta: item.PrecioVenta}
+				if err := tx.Create(&auditProduct).Error; err != nil {
+					return err
+				}
+			} else if findResult.Error != nil {
+				return findResult.Error
+			} else if err := tx.Model(&auditProduct).Updates(map[string]any{"en_existencia": item.Existencia, "conteo_fisico": item.ExistenciaReal, "pventa": item.PrecioVenta, "updated_at": time.Now()}).Error; err != nil {
+				return err
+			}
+			resultado.Productos = append(resultado.Productos, dto.AuditoriaResultadoProductoDto{NivelGuid: item.NivelGuid, Codigo: item.Codigo, Descripcion: item.Descripcion, Empaque: item.NombreEmpaque, Existencia: item.Existencia, ConteoFisico: item.ExistenciaReal, Diferencia: item.ExistenciaReal - item.Existencia, PrecioVenta: item.PrecioVenta})
+		}
+		return nil
+	})
+	if err != nil {
+		return dto.NewResponseDto(false, err.Error(), nil, []string{err.Error()})
+	}
+	return dto.NewResponseDto(true, "Conteo finalizado y conciliado con KommerzeCloudAPI", resultado, nil)
+}
+
+func (a *AuditoriaSucursalRepository) ResultadoReporte(auditoriaGuid, responsable string, ajusto bool) (*reportmodels.AuditResult, error) {
+	guid, err := uuid.Parse(auditoriaGuid)
+	if err != nil {
+		return nil, err
+	}
+	var header struct {
+		ID       uint
+		Fecha    time.Time
+		Sucursal string
+	}
+	if err := a.db.Raw(`SELECT a.id, COALESCE(a.fecha,a.updated_at) fecha, COALESCE(s.nombre_sucursal,'Sucursal') sucursal FROM auditoria a LEFT JOIN sucursales s ON s.id=a.centro_id WHERE a.guid=? AND a.deleted_at IS NULL`, guid).Scan(&header).Error; err != nil {
+		return nil, err
+	}
+	if header.ID == 0 {
+		return nil, fmt.Errorf("auditoría no encontrada")
+	}
+	report := &reportmodels.AuditResult{Folio: guid.String(), Sucursal: header.Sucursal, Responsable: responsable, Fecha: header.Fecha, AjustoExistencias: ajusto, Items: []reportmodels.AuditResultItem{}}
+	if err := a.db.Raw(`SELECT COALESCE(NULLIF(ne.codigo,''),ne.codigo_barra,'') codigo, p.descripcion, COALESCE(e.empaque,'Sin empaque') empaque, ap.en_existencia existencia, ap.conteo_fisico conteo, ap.conteo_fisico-ap.en_existencia diferencia FROM auditoria_producto ap JOIN nivel_empaque ne ON ne.id=ap.nivel_id JOIN productos p ON p.id=ne.producto_id LEFT JOIN empaques e ON e.id=ne.empaque_id WHERE ap.auditoria_id=? AND ap.deleted_at IS NULL AND ABS(ap.conteo_fisico-ap.en_existencia)>.000001 ORDER BY p.descripcion,e.empaque`, header.ID).Scan(&report.Items).Error; err != nil {
+		return nil, err
+	}
+	return report, nil
 }
 
 func (a *AuditoriaSucursalRepository) insertarProductosAuditoria(tx *gorm.DB, auditoriaID uint, productos []dto.AuditoriaProductoDto) error {

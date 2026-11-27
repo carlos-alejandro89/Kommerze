@@ -61,6 +61,10 @@ import {
     ServiceCancelarConversion,
     ServiceGenerateConversionReport,
     ServiceGetKommerzConfig,
+	ServiceCobranzaDashboard,
+	ServiceCobranzaDetalle,
+	ServiceRegistrarCobro,
+	ServiceGetSucursalGuid,
 } from '../../../wailsjs/go/main/App';
 
 export function usePosService() {
@@ -176,6 +180,13 @@ export function usePosService() {
     const cancelarConversion = (pedidoGuid) => ServiceCancelarConversion(pedidoGuid);
     const generarReporteConversion = (pedidoGuid) => ServiceGenerateConversionReport(pedidoGuid);
     const obtenerConfiguracionDispositivo = () => ServiceGetKommerzConfig();
+	const obtenerCobranza = () => ServiceCobranzaDashboard();
+	const obtenerDetalleCobranza = clienteGuid => ServiceCobranzaDetalle(clienteGuid);
+	const registrarCobro = datos => ServiceRegistrarCobro(datos);
+	const generarComprobanteCobro = cobroGuid => window.go.main.App.ServiceGenerateCobranzaReceipt(cobroGuid);
+	const imprimirComprobanteCobro = cobroGuid => window.go.main.App.ServicePrintCobranzaReceipt(cobroGuid);
+	const enviarComprobanteCobro = (cobroGuid, correo) => window.go.main.App.ServiceEmailCobranzaReceipt(cobroGuid, correo);
+	const obtenerSucursalGuid = () => ServiceGetSucursalGuid();
 
     // ── Cotizaciones ────────────────────────────────────────────────────────────────────
 
@@ -263,6 +274,13 @@ export function usePosService() {
         cancelarConversion,
         generarReporteConversion,
         obtenerConfiguracionDispositivo,
+		obtenerCobranza,
+		obtenerDetalleCobranza,
+		registrarCobro,
+		generarComprobanteCobro,
+		imprimirComprobanteCobro,
+		enviarComprobanteCobro,
+		obtenerSucursalGuid,
         // Cotizaciones
         solicitarAutorizacion,
         convertirCotizacionAVenta,

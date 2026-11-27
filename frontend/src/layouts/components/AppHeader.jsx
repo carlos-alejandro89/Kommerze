@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Clock, Sun, Moon, LogOut, ChevronDown, Users, ReceiptText, Truck, Handshake, Settings, ClipboardCheck, Building2, ShoppingCart, Repeat2 } from 'lucide-react';
+import { Clock, Sun, Moon, LogOut, ChevronDown, Users, ReceiptText, Truck, Handshake, Settings, ClipboardCheck, Building2, ShoppingCart, Repeat2, WalletCards } from 'lucide-react';
 import { MAIN_NAV } from '@/config/navigation';
 import { useAuth } from '@/providers/AuthProvider';
 import { useActivation } from '@/providers/ActivationProvider';
@@ -19,6 +19,7 @@ const MODULE_CONTEXTS = [
   { path: '/transfers', title: 'Transferencias', subtitle: 'Envío y recepción de productos entre sucursales', icon: Truck, tone: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400' },
   { path: '/history', title: 'Historial de ventas', subtitle: 'Consulta y seguimiento de ventas y cotizaciones', icon: ReceiptText, tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
   { path: '/clients', title: 'Clientes', subtitle: 'Información y condiciones comerciales de clientes', icon: Users, tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
+  { path: '/collections', title: 'Cobranza', subtitle: 'Cuentas pendientes y registro de pagos de clientes', icon: WalletCards, tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
   { path: '/auditoria', title: 'Auditoría', subtitle: 'Conteo y conciliación del inventario', icon: ClipboardCheck, tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
   { path: '/settings', title: 'Configuración', subtitle: 'Dispositivo, tickets y servicios de Kommerze', icon: Settings, tone: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
 ];

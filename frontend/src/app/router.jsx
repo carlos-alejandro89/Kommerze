@@ -62,6 +62,7 @@ const ReportsHubPage = lazy(() => import('@/features/reports/pages/ReportsHubPag
 const AuditReportPage = lazy(() => import('@/features/reports/pages/AuditReportPage').then(m => ({ default: m.AuditReportPage })));
 const ProfitReportPage = lazy(() => import('@/features/reports/pages/ProfitReportPage').then(m => ({ default: m.ProfitReportPage })));
 const KardexReportPage = lazy(() => import('@/features/reports/pages/KardexReportPage').then(m => ({ default: m.KardexReportPage })));
+const CollectionsPage = lazy(() => import('@/features/collections/pages/CollectionsPage').then(m => ({ default: m.CollectionsPage })));
 
 // ── Suspense Wrapper ─────────────────────────────────────────────────────────
 function SuspensePage({ children }) {
@@ -225,6 +226,10 @@ export const router = createBrowserRouter(
         {
           path: '/history',
           element: <AuthorizedPage permission="historial_ventas.acceder"><HistoryPage /></AuthorizedPage>,
+        },
+        {
+          path: '/collections',
+          element: <AuthorizedPage permission="cobranza.acceder"><CollectionsPage /></AuthorizedPage>,
         },
         {
           path: '/history/quotes/:pedidoId/convert',

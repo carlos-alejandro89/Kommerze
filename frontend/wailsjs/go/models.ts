@@ -1,5 +1,46 @@
 export namespace dto {
 	
+	export class AbonoCuentaDto {
+	    cobroGuid: string;
+	    // Go type: time
+	    fecha: any;
+	    montoAplicado: number;
+	    referencia: string;
+	    usuarioNombre: string;
+	    formasPago: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AbonoCuentaDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cobroGuid = source["cobroGuid"];
+	        this.fecha = this.convertValues(source["fecha"], null);
+	        this.montoAplicado = source["montoAplicado"];
+	        this.referencia = source["referencia"];
+	        this.usuarioNombre = source["usuarioNombre"];
+	        this.formasPago = source["formasPago"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AbrirCajaDto {
 	    OperacionSucursalID: number;
 	    ResponsableCajaID: number;
@@ -254,6 +295,262 @@ export namespace dto {
 	        this.CreditoMaximo = source["CreditoMaximo"];
 	        this.DiasCredito = source["DiasCredito"];
 	    }
+	}
+	export class CobranzaAplicacionDto {
+	    cuentaGuid: string;
+	    pedidoGuid: string;
+	    folio: number;
+	    saldoAnterior: number;
+	    montoAplicado: number;
+	    saldoResultante: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaAplicacionDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cuentaGuid = source["cuentaGuid"];
+	        this.pedidoGuid = source["pedidoGuid"];
+	        this.folio = source["folio"];
+	        this.saldoAnterior = source["saldoAnterior"];
+	        this.montoAplicado = source["montoAplicado"];
+	        this.saldoResultante = source["saldoResultante"];
+	    }
+	}
+	export class CobranzaClienteDto {
+	    clienteGuid: string;
+	    nombre: string;
+	    correo: string;
+	    telefono: string;
+	    limiteCredito: number;
+	    saldo: number;
+	    saldoVencido: number;
+	    saldoFavor: number;
+	    creditoDisponible: number;
+	    cuentasAbiertas: number;
+	    // Go type: time
+	    vencimientoAntiguo?: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaClienteDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.clienteGuid = source["clienteGuid"];
+	        this.nombre = source["nombre"];
+	        this.correo = source["correo"];
+	        this.telefono = source["telefono"];
+	        this.limiteCredito = source["limiteCredito"];
+	        this.saldo = source["saldo"];
+	        this.saldoVencido = source["saldoVencido"];
+	        this.saldoFavor = source["saldoFavor"];
+	        this.creditoDisponible = source["creditoDisponible"];
+	        this.cuentasAbiertas = source["cuentasAbiertas"];
+	        this.vencimientoAntiguo = this.convertValues(source["vencimientoAntiguo"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CobranzaDashboardDto {
+	    clientes: CobranzaClienteDto[];
+	    totalPorCobrar: number;
+	    totalVencido: number;
+	    cobradoHoy: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaDashboardDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.clientes = this.convertValues(source["clientes"], CobranzaClienteDto);
+	        this.totalPorCobrar = source["totalPorCobrar"];
+	        this.totalVencido = source["totalVencido"];
+	        this.cobradoHoy = source["cobradoHoy"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CuentaPorCobrarDto {
+	    cuentaGuid: string;
+	    pedidoId: number;
+	    pedidoGuid: string;
+	    folio: number;
+	    facturada: boolean;
+	    importeOriginal: number;
+	    importeAbonado: number;
+	    saldo: number;
+	    // Go type: time
+	    fechaEmision: any;
+	    // Go type: time
+	    fechaVencimiento: any;
+	    estatus: string;
+	    bloqueada: boolean;
+	    abonos: AbonoCuentaDto[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CuentaPorCobrarDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cuentaGuid = source["cuentaGuid"];
+	        this.pedidoId = source["pedidoId"];
+	        this.pedidoGuid = source["pedidoGuid"];
+	        this.folio = source["folio"];
+	        this.facturada = source["facturada"];
+	        this.importeOriginal = source["importeOriginal"];
+	        this.importeAbonado = source["importeAbonado"];
+	        this.saldo = source["saldo"];
+	        this.fechaEmision = this.convertValues(source["fechaEmision"], null);
+	        this.fechaVencimiento = this.convertValues(source["fechaVencimiento"], null);
+	        this.estatus = source["estatus"];
+	        this.bloqueada = source["bloqueada"];
+	        this.abonos = this.convertValues(source["abonos"], AbonoCuentaDto);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CobranzaDetalleDto {
+	    cliente: CobranzaClienteDto;
+	    cuentas: CuentaPorCobrarDto[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaDetalleDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cliente = this.convertValues(source["cliente"], CobranzaClienteDto);
+	        this.cuentas = this.convertValues(source["cuentas"], CuentaPorCobrarDto);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class CobranzaPagoDto {
+	    formaPagoGuid: string;
+	    monto: number;
+	    referencia: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaPagoDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.formaPagoGuid = source["formaPagoGuid"];
+	        this.monto = source["monto"];
+	        this.referencia = source["referencia"];
+	    }
+	}
+	export class CobranzaResultadoDto {
+	    cobroGuid: string;
+	    // Go type: time
+	    fecha: any;
+	    montoRecibido: number;
+	    montoAplicado: number;
+	    saldoFavor: number;
+	    sincronizado: boolean;
+	    aplicaciones: CobranzaAplicacionDto[];
+	
+	    static createFrom(source: any = {}) {
+	        return new CobranzaResultadoDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.cobroGuid = source["cobroGuid"];
+	        this.fecha = this.convertValues(source["fecha"], null);
+	        this.montoRecibido = source["montoRecibido"];
+	        this.montoAplicado = source["montoAplicado"];
+	        this.saldoFavor = source["saldoFavor"];
+	        this.sincronizado = source["sincronizado"];
+	        this.aplicaciones = this.convertValues(source["aplicaciones"], CobranzaAplicacionDto);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class CompraHistorialDto {
 	    ID: number;
@@ -620,6 +917,7 @@ export namespace dto {
 		    return a;
 		}
 	}
+	
 	export class EjecutarConversionDto {
 	    reglaGuid: string;
 	    cantidad: number;
@@ -822,6 +1120,20 @@ export namespace dto {
 	        this.data = source["data"];
 	    }
 	}
+	export class FinalizarAuditoriaRequestDto {
+	    auditoriaGuid: string;
+	    ajustarExistencias: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FinalizarAuditoriaRequestDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.auditoriaGuid = source["auditoriaGuid"];
+	        this.ajustarExistencias = source["ajustarExistencias"];
+	    }
+	}
 	export class GuardarEntidadFiscalClienteDto {
 	    RolFiscalGuid: string;
 	    Guid: string;
@@ -923,6 +1235,22 @@ export namespace dto {
 	        this.Correo = source["Correo"];
 	        this.Telefono = source["Telefono"];
 	        this.Whatsapp = source["Whatsapp"];
+	    }
+	}
+	export class IniciarAuditoriaRequestDto {
+	    sucursalGuid: string;
+	    usuarioEncargadoGuid: string;
+	    nivelGuids: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new IniciarAuditoriaRequestDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sucursalGuid = source["sucursalGuid"];
+	        this.usuarioEncargadoGuid = source["usuarioEncargadoGuid"];
+	        this.nivelGuids = source["nivelGuids"];
 	    }
 	}
 	export class InventarioDto {
@@ -1210,6 +1538,44 @@ export namespace dto {
 	        this.Whatsapp = source["Whatsapp"];
 	        this.EsProveedor = source["EsProveedor"];
 	    }
+	}
+	export class RegistrarCobroDto {
+	    clienteGuid: string;
+	    sucursalGuid: string;
+	    usuarioGuid: string;
+	    usuarioNombre: string;
+	    pagos: CobranzaPagoDto[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RegistrarCobroDto(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.clienteGuid = source["clienteGuid"];
+	        this.sucursalGuid = source["sucursalGuid"];
+	        this.usuarioGuid = source["usuarioGuid"];
+	        this.usuarioNombre = source["usuarioNombre"];
+	        this.pagos = this.convertValues(source["pagos"], CobranzaPagoDto);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class ResponseDto {
 	    success: boolean;

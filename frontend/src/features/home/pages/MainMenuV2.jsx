@@ -11,6 +11,7 @@ import {
   Cloud,
   Clock,
   FileText,
+  HandCoins,
   Handshake,
   LogOut,
   Moon,
@@ -58,6 +59,7 @@ const MODULES = [
   { id: 'ventas', title: 'Ventas', subtitle: 'Captura y consulta de ventas', icon: ShoppingBag, color: '#0876f9', to: '/pos', permission: 'ventas.acceder' },
   { id: 'productos', title: 'Productos', subtitle: 'Catálogo y control de productos', icon: Package, color: '#12b85a', to: '/products', serverOnly: true, permission: 'productos.acceder' },
   { id: 'clientes', title: 'Clientes', subtitle: 'Catálogo y gestión de clientes', icon: Users, color: '#7645df', to: '/clients', permission: 'clientes.acceder' },
+  { id: 'cobranza', title: 'Cobranza', subtitle: 'Cuentas pendientes y registro de cobros', icon: HandCoins, color: '#0f9f77', to: '/collections', permission: 'cobranza.acceder' },
   { id: 'transferencias', title: 'Transferencias', subtitle: 'Seguimiento a envío y recepción de productos', icon: ArrowLeftRight, color: '#12aeb4', to: '/transfers', permission: 'transferencias.acceder' },
 
   { id: 'compras', title: 'Compras', subtitle: 'Historial y nuevas compras', icon: ShoppingCart, color: '#168bea', to: '/purchases/history', permission: 'compras.acceder' },

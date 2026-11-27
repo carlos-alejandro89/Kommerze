@@ -68,6 +68,7 @@ type LocalServerService struct {
 	facturacion         *FacturacionService
 	conversiones        *ConversionService
 	reports             *ReportsService
+	cobranza            *CobranzaService
 	operacionesSucursal *OperacionesSucursalService
 	operacionesCaja     *OperacionesCajaService
 	syncService         *SyncService
@@ -90,7 +91,7 @@ func (l *LocalServerService) syncOperacionesAhora() {
 	}()
 }
 
-func NewLocalServerService(db *gorm.DB, pos *PosService, auth *AuthService, cat *CatalogosService, clientes *ClientesService, proveedores *ProveedoresService, compras *ComprasService, cotizacion *CotizacionService, receipt *ReceiptService, facturacion *FacturacionService, conversiones *ConversionService, reports *ReportsService, opSucursal *OperacionesSucursalService, opCaja *OperacionesCajaService) *LocalServerService {
+func NewLocalServerService(db *gorm.DB, pos *PosService, auth *AuthService, cat *CatalogosService, clientes *ClientesService, proveedores *ProveedoresService, compras *ComprasService, cotizacion *CotizacionService, receipt *ReceiptService, facturacion *FacturacionService, conversiones *ConversionService, reports *ReportsService, cobranza *CobranzaService, opSucursal *OperacionesSucursalService, opCaja *OperacionesCajaService) *LocalServerService {
 	return &LocalServerService{
 		db:                  db,
 		pos:                 pos,
@@ -104,6 +105,7 @@ func NewLocalServerService(db *gorm.DB, pos *PosService, auth *AuthService, cat 
 		facturacion:         facturacion,
 		conversiones:        conversiones,
 		reports:             reports,
+		cobranza:            cobranza,
 		operacionesSucursal: opSucursal,
 		operacionesCaja:     opCaja,
 		hub:                 newWsHub(),
@@ -138,6 +140,10 @@ func (l *LocalServerService) Start(addr string) {
 	mux.HandleFunc("/local/tipos-pedido", l.handleTiposPedido)
 	mux.HandleFunc("/local/existencias", l.handleExistencias)
 	mux.HandleFunc("/local/clientes", l.handleClientes)
+	mux.HandleFunc("/local/cobranza/dashboard", l.handleCobranzaDashboard)
+	mux.HandleFunc("/local/cobranza/detalle", l.handleCobranzaDetalle)
+	mux.HandleFunc("/local/cobranza/registrar", l.handleCobranzaRegistrar)
+	mux.HandleFunc("/local/cobranza/comprobante", l.handleCobranzaComprobante)
 	mux.HandleFunc("/local/clientes/listado", l.handleListadoClientes)
 	mux.HandleFunc("/local/clientes/detalle", l.handleDetalleCliente)
 	mux.HandleFunc("/local/clientes/guardar", l.handleGuardarCliente)
@@ -205,6 +211,63 @@ func (l *LocalServerService) Start(addr string) {
 	if err := l.server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Printf("[LocalServer] Error: %v", err)
 	}
+}
+
+func (l *LocalServerService) handleCobranzaDashboard(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	data, err := l.cobranza.Dashboard()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": data})
+}
+
+func (l *LocalServerService) handleCobranzaDetalle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	data, err := l.cobranza.Detalle(r.URL.Query().Get("clienteGuid"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": data})
+}
+
+func (l *LocalServerService) handleCobranzaRegistrar(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	var request dto.RegistrarCobroDto
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "solicitud inválida")
+		return
+	}
+	data, err := l.cobranza.Registrar(request)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "data": data})
+}
+
+func (l *LocalServerService) handleCobranzaComprobante(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	data, err := l.cobranza.Comprobante(r.URL.Query().Get("cobroGuid"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": data})
 }
 
 func (l *LocalServerService) handleKardexProducts(w http.ResponseWriter, r *http.Request) {

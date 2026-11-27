@@ -84,6 +84,28 @@ func writeEmailAttachment(msg *bytes.Buffer, boundary, fileName, contentType str
 	msg.WriteString(encoded + "\r\n")
 }
 
+func EmailPDFDocument(recipient, subject, fileName, message string, pdf []byte, cfg ReceiptConfig) error {
+	if cfg.SMTPHost == "" || cfg.SMTPPort == "" || cfg.SMTPUser == "" || cfg.SMTPPassword == "" {
+		return fmt.Errorf("configura el servidor SMTP y sus credenciales")
+	}
+	recipient = strings.TrimSpace(recipient)
+	if _, err := mail.ParseAddress(recipient); err != nil {
+		return fmt.Errorf("correo del destinatario inválido: %w", err)
+	}
+	envelopeFrom := cfg.SMTPUser
+	boundary := "kommerze-pdf-document"
+	var msg bytes.Buffer
+	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\n", formatEmailFrom("Kommerze", envelopeFrom), recipient, mime.QEncoding.Encode("UTF-8", subject))
+	fmt.Fprintf(&msg, "Date: %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%q\r\n\r\n", time.Now().Format(time.RFC1123Z), boundary)
+	fmt.Fprintf(&msg, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n", boundary, message)
+	writeEmailAttachment(&msg, boundary, fileName, "application/pdf", pdf)
+	fmt.Fprintf(&msg, "--%s--\r\n", boundary)
+	if err := sendSMTP(cfg, envelopeFrom, recipient, msg.Bytes()); err != nil {
+		return fmt.Errorf("el servidor SMTP rechazó el envío: %w", err)
+	}
+	return nil
+}
+
 func invoiceEmailHTML(invoice models.Factura, orderFolio int) string {
 	return fmt.Sprintf(`<!doctype html><html lang="es"><body style="margin:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172033"><table width="100%%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center"><table width="100%%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 10px 32px rgba(15,35,70,.10)"><tr><td style="background:#002366;padding:30px 36px;color:#fff"><div style="font-size:25px;font-weight:800">Factura timbrada</div><div style="margin-top:7px;color:#b9cdf8;letter-spacing:2px">KOMMERZE</div></td></tr><tr><td style="padding:34px 36px"><div style="font-size:21px;font-weight:700">Su comprobante fiscal está listo</div><p style="color:#647087;line-height:1.65">Adjuntamos las representaciones PDF y XML correspondientes a su CFDI.</p><table width="100%%" cellpadding="0" cellspacing="0" style="background:#f7f9fc;border:1px solid #e5eaf2;border-radius:12px;padding:8px 18px"><tr><td style="padding:13px 0;color:#718096">Pedido</td><td align="right" style="font-weight:700">%06d</td></tr><tr><td style="padding:13px 0;border-top:1px solid #e5eaf2;color:#718096">Folio fiscal</td><td align="right" style="border-top:1px solid #e5eaf2;font-size:12px">%s</td></tr><tr><td style="padding:15px 0;border-top:1px solid #e5eaf2;font-weight:700">Total</td><td align="right" style="padding:15px 0;border-top:1px solid #e5eaf2;color:#002366;font-size:20px;font-weight:800">%s MXN</td></tr></table><p style="margin-top:24px;color:#647087;font-size:13px">Conserve ambos archivos para sus registros fiscales.</p></td></tr><tr><td style="padding:18px;background:#f7f9fc;text-align:center;color:#8a95a8;font-size:11px">Documento enviado por Kommerze POS.</td></tr></table></td></tr></table></body></html>`, orderFolio, html.EscapeString(invoice.UUID), formatMoney(invoice.Total.InexactFloat64()))
 }
@@ -123,8 +145,15 @@ func EmailReceipt(r reportmodels.Receipt, recipient string, cfg ReceiptConfig) e
 	envelopeFrom := cfg.SMTPUser
 	mixedBoundary := "kommerze-mixed-boundary"
 	alternativeBoundary := "kommerze-alternative-boundary"
+	isCollection := r.TipoPedidoGuid == "cobranza"
 	subject := "Recibo de compra " + r.Folio
 	fileName := "recibo-" + r.Folio + ".pdf"
+	plainIntro := "Gracias por su compra"
+	if isCollection {
+		subject = "Comprobante de abono " + r.Folio
+		fileName = "comprobante-abono-" + r.Folio + ".pdf"
+		plainIntro = "Adjuntamos el comprobante de su abono"
+	}
 	var msg bytes.Buffer
 	fmt.Fprintf(&msg, "From: %s\r\nTo: %s\r\nSubject: %s\r\n", formatEmailFrom(r.Negocio, envelopeFrom), recipient, mime.QEncoding.Encode("UTF-8", subject))
 	if replyTo := strings.TrimSpace(cfg.SMTPFrom); replyTo != "" && !strings.EqualFold(replyTo, envelopeFrom) {
@@ -134,7 +163,7 @@ func EmailReceipt(r reportmodels.Receipt, recipient string, cfg ReceiptConfig) e
 	fmt.Fprintf(&msg, "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=%q\r\n\r\n", mixedBoundary)
 	fmt.Fprintf(&msg, "--%s\r\nContent-Type: multipart/alternative; boundary=%q\r\n\r\n", mixedBoundary, alternativeBoundary)
 	fmt.Fprintf(&msg, "--%s\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n", alternativeBoundary)
-	fmt.Fprintf(&msg, "Gracias por su compra en %s.\r\nRecibo: %s\r\nTotal: %s MXN\r\n\r\nEl comprobante PDF se encuentra adjunto.\r\n\r\n", r.Negocio, r.Folio, formatMoney(r.Total))
+	fmt.Fprintf(&msg, "%s en %s.\r\nRecibo: %s\r\nTotal: %s MXN\r\n\r\nEl comprobante PDF se encuentra adjunto.\r\n\r\n", plainIntro, r.Negocio, r.Folio, formatMoney(r.Total))
 	fmt.Fprintf(&msg, "--%s\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n", alternativeBoundary, receiptEmailHTML(r))
 	fmt.Fprintf(&msg, "--%s--\r\n\r\n", alternativeBoundary)
 	fmt.Fprintf(&msg, "--%s\r\nContent-Type: application/pdf; name=%q\r\nContent-Disposition: attachment; filename=%q\r\nContent-Transfer-Encoding: base64\r\n\r\n", mixedBoundary, fileName, fileName)
@@ -261,6 +290,10 @@ func receiptEmailHTML(r reportmodels.Receipt) string {
 	folio := html.EscapeString(r.Folio)
 	branch := html.EscapeString(r.Sucursal)
 	date := html.EscapeString(r.Fecha.Format("02/01/2006 15:04"))
+	documentLabel, greeting, description := "COMPROBANTE DE COMPRA", "¡Gracias por tu compra!", "Tu operación se realizó correctamente. Adjuntamos el recibo en formato PDF para que puedas conservarlo."
+	if r.TipoPedidoGuid == "cobranza" {
+		documentLabel, greeting, description = "COMPROBANTE DE ABONO", "Tu abono fue registrado", "Adjuntamos el comprobante PDF con el detalle del pago y los pedidos a los que fue aplicado."
+	}
 	return fmt.Sprintf(`<!doctype html>
 <html lang="es"><body style="margin:0;padding:0;background:#f3f6fb;font-family:Arial,Helvetica,sans-serif;color:#172033">
 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="background:#f3f6fb;padding:32px 12px">
@@ -268,11 +301,11 @@ func receiptEmailHTML(r reportmodels.Receipt) string {
 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 10px 32px rgba(15,35,70,.10)">
 <tr><td style="background:#002366;padding:30px 36px;text-align:center">
 <div style="font-size:26px;line-height:1.2;font-weight:800;letter-spacing:1px;color:#ffffff">%s</div>
-<div style="margin-top:7px;font-size:12px;letter-spacing:2px;color:#b9cdf8">COMPROBANTE DE COMPRA</div>
+<div style="margin-top:7px;font-size:12px;letter-spacing:2px;color:#b9cdf8">%s</div>
 </td></tr>
 <tr><td style="padding:34px 36px">
-<div style="font-size:22px;font-weight:700;color:#172033">¡Gracias por tu compra!</div>
-<p style="margin:10px 0 26px;font-size:15px;line-height:1.65;color:#647087">Tu operación se realizó correctamente. Adjuntamos el recibo en formato PDF para que puedas conservarlo.</p>
+<div style="font-size:22px;font-weight:700;color:#172033">%s</div>
+<p style="margin:10px 0 26px;font-size:15px;line-height:1.65;color:#647087">%s</p>
 <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" style="background:#f7f9fc;border:1px solid #e5eaf2;border-radius:12px;padding:6px 18px">
 <tr><td style="padding:14px 0;color:#718096;font-size:13px">Folio</td><td align="right" style="padding:14px 0;font-size:14px;font-weight:700">%s</td></tr>
 <tr><td style="padding:14px 0;border-top:1px solid #e5eaf2;color:#718096;font-size:13px">Sucursal</td><td align="right" style="padding:14px 0;border-top:1px solid #e5eaf2;font-size:14px">%s</td></tr>
@@ -283,7 +316,7 @@ func receiptEmailHTML(r reportmodels.Receipt) string {
 </td></tr>
 <tr><td style="padding:20px 36px;background:#f7f9fc;border-top:1px solid #e5eaf2;text-align:center;font-size:11px;line-height:1.6;color:#8a95a8">Este correo fue generado automáticamente por Kommerze POS. Por favor, conserva tu comprobante.</td></tr>
 </table>
-</td></tr></table></body></html>`, business, folio, branch, date, formatMoney(r.Total))
+</td></tr></table></body></html>`, business, documentLabel, greeting, description, folio, branch, date, formatMoney(r.Total))
 }
 
 func formatMoney(value float64) string {

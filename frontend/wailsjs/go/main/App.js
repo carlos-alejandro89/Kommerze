@@ -66,6 +66,18 @@ export function ServiceCerrarOperacionSucursal(arg1) {
   return window['go']['main']['App']['ServiceCerrarOperacionSucursal'](arg1);
 }
 
+export function ServiceCobranzaDashboard() {
+  return window['go']['main']['App']['ServiceCobranzaDashboard']();
+}
+
+export function ServiceCobranzaDetalle(arg1) {
+  return window['go']['main']['App']['ServiceCobranzaDetalle'](arg1);
+}
+
+export function ServiceConciliarAuditoria(arg1) {
+  return window['go']['main']['App']['ServiceConciliarAuditoria'](arg1);
+}
+
 export function ServiceConfigureCloud(arg1, arg2, arg3) {
   return window['go']['main']['App']['ServiceConfigureCloud'](arg1, arg2, arg3);
 }
@@ -130,6 +142,10 @@ export function ServiceEjecutarConversion(arg1) {
   return window['go']['main']['App']['ServiceEjecutarConversion'](arg1);
 }
 
+export function ServiceEmailCobranzaReceipt(arg1, arg2) {
+  return window['go']['main']['App']['ServiceEmailCobranzaReceipt'](arg1, arg2);
+}
+
 export function ServiceEmailReceipt(arg1, arg2) {
   return window['go']['main']['App']['ServiceEmailReceipt'](arg1, arg2);
 }
@@ -142,12 +158,20 @@ export function ServiceEnviarFacturaCorreo(arg1) {
   return window['go']['main']['App']['ServiceEnviarFacturaCorreo'](arg1);
 }
 
+export function ServiceFinalizarAuditoria(arg1) {
+  return window['go']['main']['App']['ServiceFinalizarAuditoria'](arg1);
+}
+
 export function ServiceGenerarFacturacionGlobal(arg1) {
   return window['go']['main']['App']['ServiceGenerarFacturacionGlobal'](arg1);
 }
 
 export function ServiceGenerateAuditReport(arg1) {
   return window['go']['main']['App']['ServiceGenerateAuditReport'](arg1);
+}
+
+export function ServiceGenerateCobranzaReceipt(arg1) {
+  return window['go']['main']['App']['ServiceGenerateCobranzaReceipt'](arg1);
 }
 
 export function ServiceGenerateConversionReport(arg1) {
@@ -262,6 +286,10 @@ export function ServiceIniciarAuditoria(arg1, arg2) {
   return window['go']['main']['App']['ServiceIniciarAuditoria'](arg1, arg2);
 }
 
+export function ServiceIniciarAuditoriaConAlcance(arg1) {
+  return window['go']['main']['App']['ServiceIniciarAuditoriaConAlcance'](arg1);
+}
+
 export function ServiceInitializeDatabase(arg1, arg2, arg3, arg4, arg5, arg6, arg7) {
   return window['go']['main']['App']['ServiceInitializeDatabase'](arg1, arg2, arg3, arg4, arg5, arg6, arg7);
 }
@@ -354,8 +382,16 @@ export function ServiceOpenInvoiceLocation(arg1) {
   return window['go']['main']['App']['ServiceOpenInvoiceLocation'](arg1);
 }
 
+export function ServicePrepararAuditoria() {
+  return window['go']['main']['App']['ServicePrepararAuditoria']();
+}
+
 export function ServicePrepararFacturacion(arg1) {
   return window['go']['main']['App']['ServicePrepararFacturacion'](arg1);
+}
+
+export function ServicePrintCobranzaReceipt(arg1) {
+  return window['go']['main']['App']['ServicePrintCobranzaReceipt'](arg1);
 }
 
 export function ServicePrintReceipt(arg1) {
@@ -364,6 +400,10 @@ export function ServicePrintReceipt(arg1) {
 
 export function ServiceRefreshTodayStock(arg1) {
   return window['go']['main']['App']['ServiceRefreshTodayStock'](arg1);
+}
+
+export function ServiceRegistrarCobro(arg1) {
+  return window['go']['main']['App']['ServiceRegistrarCobro'](arg1);
 }
 
 export function ServiceResetPassword(arg1, arg2) {

@@ -81,6 +81,43 @@ export function AuditoriaProvider({ children }) {
     }
   }, [applyAuditoriaResponse]);
 
+  const iniciarAuditoriaConAlcance = useCallback(async (request) => {
+    setAuditoriaLoading(true);
+    setAuditoriaError(null);
+    try {
+      const res = await window.go.main.App.ServiceIniciarAuditoriaConAlcance(request);
+      applyAuditoriaResponse(res);
+      return res;
+    } catch (err) {
+      setAuditoriaError(err);
+      throw err;
+    } finally {
+      setAuditoriaLoading(false);
+    }
+  }, [applyAuditoriaResponse]);
+
+  const finalizarAuditoria = useCallback(async (request) => {
+    setAuditoriaLoading(true);
+    setAuditoriaError(null);
+    try {
+      const res = await window.go.main.App.ServiceFinalizarAuditoria(request);
+      if (res?.success) {
+        setAuditoriaActiva(null);
+        setProductosAuditoria([]);
+      }
+      return res;
+    } catch (err) {
+      setAuditoriaError(err);
+      throw err;
+    } finally {
+      setAuditoriaLoading(false);
+    }
+  }, []);
+
+  const conciliarAuditoria = useCallback(async (auditoriaGuid) => {
+    return window.go.main.App.ServiceConciliarAuditoria(auditoriaGuid);
+  }, []);
+
   useEffect(() => {
     if (!isInitialized) return;
     refreshAuditoria();
@@ -102,6 +139,8 @@ export function AuditoriaProvider({ children }) {
           ...producto,
           ConteoFisico: conteo,
           conteoFisico: conteo,
+          Contado: true,
+          contado: true,
         };
       }));
     });
@@ -121,6 +160,9 @@ export function AuditoriaProvider({ children }) {
         existeAuditoria: Boolean(auditoriaActiva),
         refreshAuditoria,
         iniciarAuditoria,
+        iniciarAuditoriaConAlcance,
+        finalizarAuditoria,
+        conciliarAuditoria,
       }}
     >
       {children}

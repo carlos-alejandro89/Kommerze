@@ -68,6 +68,10 @@ func MigrateTables(db *gorm.DB) error {
 		&models.Factura{},
 		&models.Pago{},
 		&models.Traspaso{},
+		&models.CuentaPorCobrar{},
+		&models.CobroCliente{},
+		&models.CobroFormaPago{},
+		&models.AplicacionVentaCobro{},
 
 		// Auditoría
 		&models.Auditoria{},

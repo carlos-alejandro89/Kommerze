@@ -140,6 +140,46 @@ func (c *CajaProxyService) post(path string, body any, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+func (c *CajaProxyService) Dashboard() (*dto.CobranzaDashboardDto, error) {
+	var out struct {
+		Data dto.CobranzaDashboardDto `json:"data"`
+	}
+	if err := c.get("/local/cobranza/dashboard", &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+func (c *CajaProxyService) Detalle(clienteGuid string) (*dto.CobranzaDetalleDto, error) {
+	var out struct {
+		Data dto.CobranzaDetalleDto `json:"data"`
+	}
+	if err := c.get("/local/cobranza/detalle?clienteGuid="+url.QueryEscape(clienteGuid), &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+func (c *CajaProxyService) Registrar(request dto.RegistrarCobroDto) (*dto.CobranzaResultadoDto, error) {
+	var out struct {
+		Data dto.CobranzaResultadoDto `json:"data"`
+	}
+	if err := c.post("/local/cobranza/registrar", request, &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
+func (c *CajaProxyService) Comprobante(cobroGuid string) (*reportmodels.Receipt, error) {
+	var out struct {
+		Data reportmodels.Receipt `json:"data"`
+	}
+	if err := c.get("/local/cobranza/comprobante?cobroGuid="+url.QueryEscape(cobroGuid), &out); err != nil {
+		return nil, err
+	}
+	return &out.Data, nil
+}
+
 func (c *CajaProxyService) PrepararFactura(pedidoGuid string) (*dto.FacturacionPreparacionDto, error) {
 	var result struct {
 		Success bool                          `json:"success"`

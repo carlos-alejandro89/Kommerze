@@ -5,6 +5,7 @@ import {
   RefreshCw,
   Settings,
   Wallet,
+  HandCoins,
   X,
   Building2,
   Handshake,
@@ -67,6 +68,13 @@ export const MAIN_NAV = [
     icon: History,
     path: '/history',
     permission: 'historial_ventas.acceder',
+  },
+  {
+    id: 'collections',
+    title: 'Cobranza',
+    icon: HandCoins,
+    path: '/collections',
+    permission: 'cobranza.acceder',
   },
   {
     id: 'products',
