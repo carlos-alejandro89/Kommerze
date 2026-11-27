@@ -16,5 +16,5 @@ type Invoice struct {
 	UsoCFDI, MetodoPago, FormaPago                                              string
 	CertificadoEmisor, CertificadoSAT, SelloEmisor, SelloSAT, CadenaOriginalSAT string
 	Items                                                                       []InvoiceItem
-	Subtotal, Descuento, Impuestos, Total                                       float64
+	Subtotal, Descuento, Impuestos, RetencionISR, Total                         float64
 }

@@ -26,7 +26,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const AppVersion = "1.6.0"
+const AppVersion = "1.6.1"
 
 // App struct
 type App struct {

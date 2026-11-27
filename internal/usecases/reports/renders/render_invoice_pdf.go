@@ -330,9 +330,14 @@ func drawInvoiceTotals(pdf *gofpdf.Fpdf, r reportmodels.Invoice, y float64) floa
 		y = 230
 	}
 	amountX, amountWidth := 7.0, 107.0
+	rows := [][2]string{{"SUBTOTAL", formatInvoiceMoney(r.Subtotal)}, {"DESCUENTO", formatInvoiceMoney(r.Descuento)}, {"IVA", formatInvoiceMoney(r.Impuestos)}}
+	if r.RetencionISR > 0 {
+		rows = append(rows, [2]string{"RETENCIÓN ISR", formatInvoiceMoney(r.RetencionISR)})
+	}
+	totalsHeight := float64(len(rows))*6 + 8
 	setRGBFill(pdf, "248,251,255")
 	setRGBDraw(pdf, quotationLine)
-	pdf.RoundedRect(amountX, y, amountWidth, 26, 2, "1234", "FD")
+	pdf.RoundedRect(amountX, y, amountWidth, totalsHeight, 2, "1234", "FD")
 	setRGB(pdf, quotationBlue)
 	pdf.SetFont("Arial", "B", 7)
 	pdf.SetXY(amountX+7, y+5)
@@ -344,8 +349,7 @@ func drawInvoiceTotals(pdf *gofpdf.Fpdf, r reportmodels.Invoice, y float64) floa
 	x := 120.0
 	setRGBFill(pdf, "255,255,255")
 	setRGBDraw(pdf, quotationLine)
-	pdf.RoundedRect(x, y, 88, 26, 2, "1234", "FD")
-	rows := [][2]string{{"SUBTOTAL", formatInvoiceMoney(r.Subtotal)}, {"DESCUENTO", formatInvoiceMoney(r.Descuento)}, {"IVA", formatInvoiceMoney(r.Impuestos)}}
+	pdf.RoundedRect(x, y, 88, totalsHeight, 2, "1234", "FD")
 	for _, row := range rows {
 		setRGBDraw(pdf, quotationLine)
 		setRGB(pdf, quotationNavy)

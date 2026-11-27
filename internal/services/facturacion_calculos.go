@@ -17,8 +17,10 @@ const (
 )
 
 var (
-	satHalfUnit6 = decimal.New(5, -7)  // 0.0000005
-	satEpsilon12 = decimal.New(1, -12) // 0.000000000001
+	satHalfUnit6        = decimal.New(5, -7)  // 0.0000005
+	satEpsilon12        = decimal.New(1, -12) // 0.000000000001
+	isrPriceIncrease    = decimal.RequireFromString("1.0108932")
+	isrRetentionTaxRate = decimal.RequireFromString("0.0125")
 )
 
 type satLineCalculation struct {

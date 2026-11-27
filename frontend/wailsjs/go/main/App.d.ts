@@ -76,6 +76,8 @@ export function ServiceDeleteReceiptLogo():Promise<void>;
 
 export function ServiceEjecutarConversion(arg1:dto.EjecutarConversionDto):Promise<dto.ResultadoConversionDto>;
 
+export function ServiceEmailAuditResultPDF(arg1:string,arg2:string,arg3:boolean,arg4:string):Promise<void>;
+
 export function ServiceEmailCobranzaReceipt(arg1:string,arg2:string):Promise<void>;
 
 export function ServiceEmailReceipt(arg1:string,arg2:string):Promise<void>;
@@ -89,6 +91,8 @@ export function ServiceFinalizarAuditoria(arg1:dto.FinalizarAuditoriaRequestDto)
 export function ServiceGenerarFacturacionGlobal(arg1:number):Promise<dto.ResponseDto>;
 
 export function ServiceGenerateAuditReport(arg1:models.AuditReportRequest):Promise<models.AuditReportOutput>;
+
+export function ServiceGenerateAuditResultPDF(arg1:string,arg2:string,arg3:boolean):Promise<models.DocumentOutput>;
 
 export function ServiceGenerateCobranzaReceipt(arg1:string):Promise<models.DocumentOutput>;
 

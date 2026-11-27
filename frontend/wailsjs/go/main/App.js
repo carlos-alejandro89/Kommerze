@@ -142,6 +142,10 @@ export function ServiceEjecutarConversion(arg1) {
   return window['go']['main']['App']['ServiceEjecutarConversion'](arg1);
 }
 
+export function ServiceEmailAuditResultPDF(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ServiceEmailAuditResultPDF'](arg1, arg2, arg3, arg4);
+}
+
 export function ServiceEmailCobranzaReceipt(arg1, arg2) {
   return window['go']['main']['App']['ServiceEmailCobranzaReceipt'](arg1, arg2);
 }
@@ -168,6 +172,10 @@ export function ServiceGenerarFacturacionGlobal(arg1) {
 
 export function ServiceGenerateAuditReport(arg1) {
   return window['go']['main']['App']['ServiceGenerateAuditReport'](arg1);
+}
+
+export function ServiceGenerateAuditResultPDF(arg1, arg2, arg3) {
+  return window['go']['main']['App']['ServiceGenerateAuditResultPDF'](arg1, arg2, arg3);
 }
 
 export function ServiceGenerateCobranzaReceipt(arg1) {

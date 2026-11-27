@@ -481,9 +481,15 @@ func (s *FacturacionService) EmitirFactura(req dto.EmitirFacturacionRequestDto) 
 	if err = s.db.Preload("Nivel.Producto.SatProducto").Preload("Nivel.Empaque.UnidadSat").Where("pedido_id = ?", pedido.ID).Find(&detalles).Error; err != nil {
 		return nil, err
 	}
+	emp := pedido.SucursalOrigen.Empresa
+	aplicaRetencionISR := len(strings.TrimSpace(emp.RFC)) == 13 && len(strings.TrimSpace(receptor.RFC)) == 12
 	inputs := make([]satSaleLineInput, len(detalles))
 	for index, d := range detalles {
-		inputs[index] = satSaleLineInput{Quantity: d.Cantidad, GrossUnit: d.PrecioVenta, DiscountPercent: d.PorcentajeDescuento, TaxRate: d.TasaIVA}
+		precioVenta := d.PrecioVenta
+		if aplicaRetencionISR {
+			precioVenta = precioVenta.Mul(isrPriceIncrease)
+		}
+		inputs[index] = satSaleLineInput{Quantity: d.Cantidad, GrossUnit: precioVenta, DiscountPercent: d.PorcentajeDescuento, TaxRate: d.TasaIVA}
 	}
 	invoiceCalc, err := calculateSATInvoice(inputs)
 	if err != nil {
@@ -505,14 +511,33 @@ func (s *FacturacionService) EmitirFactura(req dto.EmitirFacturacionRequestDto) 
 			return nil, fmt.Errorf("el empaque %s del artículo %s no tiene una unidad SAT relacionada", d.Nivel.Empaque.NombreEmpaque, d.Nivel.Codigo)
 		}
 		claveUnidad := strings.ToUpper(strings.TrimSpace(d.Nivel.Empaque.UnidadSat.Clave))
-		conceptos = append(conceptos, map[string]any{"claveProdServ": claveProd, "noIdentificacion": d.Nivel.Codigo, "descripcion": d.Nivel.Producto.Descripcion, "cantidad": satNumber(calc.Quantity), "claveUnidad": claveUnidad, "unidad": d.Nivel.Empaque.NombreEmpaque, "valorUnitario": satConceptNumber(calc.UnitValue), "importe": satConceptNumber(calc.Amount), "objetoImp": obj, "descuento": satConceptNumber(calc.Discount), "impuestos": []map[string]any{{"importeImpuesto": satConceptNumber(calc.TaxAmount), "baseImpuesto": satConceptNumber(calc.TaxBase), "impuesto": "002", "tasaOCuota": calc.TaxRate.StringFixed(6)}}})
+		concepto := map[string]any{"claveProdServ": claveProd, "noIdentificacion": d.Nivel.Codigo, "descripcion": d.Nivel.Producto.Descripcion, "cantidad": satNumber(calc.Quantity), "claveUnidad": claveUnidad, "unidad": d.Nivel.Empaque.NombreEmpaque, "valorUnitario": satConceptNumber(calc.UnitValue), "importe": satConceptNumber(calc.Amount), "objetoImp": obj, "descuento": satConceptNumber(calc.Discount), "impuestos": []map[string]any{{"importeImpuesto": satConceptNumber(calc.TaxAmount), "baseImpuesto": satConceptNumber(calc.TaxBase), "impuesto": "002", "tasaOCuota": calc.TaxRate.StringFixed(6)}}}
+		if aplicaRetencionISR {
+			concepto["retenciones"] = []map[string]any{{
+				"importeImpuesto": satConceptNumber(calc.TaxBase.Mul(isrRetentionTaxRate).Round(satConceptDecimals)),
+				"baseImpuesto":    satConceptNumber(calc.TaxBase),
+				"impuesto":        "001",
+				"tasaOCuota":      isrRetentionTaxRate.StringFixed(6),
+			}}
+		}
+		conceptos = append(conceptos, concepto)
 		invoiceItems = append(invoiceItems, reportmodels.InvoiceItem{Codigo: d.Nivel.Codigo, ClaveSAT: claveProd, Descripcion: d.Nivel.Producto.Descripcion, Unidad: d.Nivel.Empaque.NombreEmpaque, Cantidad: satNumber(calc.Quantity), PrecioUnitario: satNumber(calc.UnitValue), Descuento: satNumber(calc.Discount), Impuestos: satNumber(calc.TaxAmount), Importe: satNumber(calc.Amount)})
 	}
-	emp := pedido.SucursalOrigen.Empresa
 	subtotalCFDI := invoiceCalc.Subtotal
 	descuentosCFDI := invoiceCalc.Discounts
 	impuestosCFDI := invoiceCalc.Taxes
-	totalCFDI := invoiceCalc.Total
+	retencionesCFDI := decimal.Zero
+	if aplicaRetencionISR {
+		for _, calc := range invoiceCalc.Lines {
+			retencionesCFDI = retencionesCFDI.Add(calc.TaxBase.Mul(isrRetentionTaxRate).Round(satConceptDecimals))
+		}
+		retencionesCFDI = retencionesCFDI.Round(satCurrencyDecimals)
+	}
+	totalCFDI := subtotalCFDI.
+		Sub(descuentosCFDI).
+		Add(impuestosCFDI).
+		Sub(retencionesCFDI).
+		Round(satCurrencyDecimals)
 	fechaCFDI, err := fechaFacturacion(pedido.Fecha)
 	if err != nil {
 		return nil, err
@@ -548,6 +573,9 @@ func (s *FacturacionService) EmitirFactura(req dto.EmitirFacturacionRequestDto) 
 		}
 	}
 	payload := map[string]any{"folioInterno": fmt.Sprintf("%06d", facturaFolio), "fecha": fechaCFDI, "cveMetodoPago": metodo.Clave, "metodoPago": metodo.Descripcion, "cveFormaPago": forma.Clave, "formaPago": forma.Descripcion, "subTotal": json.Number(subtotalCFDI.StringFixed(2)), "descuentos": satNumber(descuentosCFDI), "impuestos": satNumber(impuestosCFDI), "total": json.Number(totalCFDI.StringFixed(2)), "rfcEmisor": emp.RFC, "emisor": emp.RazonSocial, "cveRegimenEmisor": emp.RegimenFiscal.Clave, "regimenEmisor": emp.RegimenFiscal.Descripcion, "lugarExpedicion": pedido.SucursalOrigen.CodigoPostal, "rfcReceptor": receptor.RFC, "receptor": receptor.RazonSocial, "cveRegimenReceptor": receptor.Regimen.Clave, "regimenReceptor": receptor.Regimen.Descripcion, "domicilioFiscalReceptor": receptor.CodigoPostal, "cveUsoCFDI": uso.Clave, "usoCFDI": uso.Descripcion, "conceptos": conceptos}
+	if aplicaRetencionISR {
+		payload["retenciones"] = json.Number(retencionesCFDI.StringFixed(2))
+	}
 	if facturaSerie != "" {
 		payload["serie"] = facturaSerie
 	}
@@ -617,7 +645,7 @@ func (s *FacturacionService) EmitirFactura(req dto.EmitirFacturacionRequestDto) 
 		MetodoPago: metodo.Clave + " - " + metodo.Descripcion, FormaPago: forma.Clave + " - " + forma.Descripcion,
 		CertificadoEmisor: stamped.Data.NoCertificadoEmisor, CertificadoSAT: stamped.Data.NoCertificadoSAT,
 		SelloEmisor: stamped.Data.SelloEmisor, SelloSAT: stamped.Data.SelloSAT, CadenaOriginalSAT: stamped.Data.CadenaOriginalSAT,
-		Items: invoiceItems, Subtotal: satNumber(subtotalCFDI), Descuento: satNumber(descuentosCFDI), Impuestos: satNumber(impuestosCFDI), Total: satNumber(totalCFDI),
+		Items: invoiceItems, Subtotal: satNumber(subtotalCFDI), Descuento: satNumber(descuentosCFDI), Impuestos: satNumber(impuestosCFDI), RetencionISR: satNumber(retencionesCFDI), Total: satNumber(totalCFDI),
 	}
 	pdfBytes, err := renders.RenderInvoicePDF(invoiceReport)
 	if err != nil {
@@ -1734,6 +1762,16 @@ func (s *FacturacionService) ObtenerFacturaPDF(pedidoGuid string) (*dto.Facturac
 	}
 	empresa := pedido.SucursalOrigen.Empresa
 	receptor := factura.Receptor
+	retencionISR := decimal.Zero
+	if len(strings.TrimSpace(empresa.RFC)) == 13 && len(strings.TrimSpace(receptor.RFC)) == 12 {
+		retencionISR = factura.Subtotal.
+			Sub(factura.Descuento).
+			Add(factura.Impuestos).
+			Sub(factura.Total)
+		if retencionISR.IsNegative() {
+			retencionISR = decimal.Zero
+		}
+	}
 	serie := factura.Serie
 	if strings.TrimSpace(serie) == "" {
 		serie = pedido.SucursalOrigen.SerieCFDI
@@ -1762,7 +1800,7 @@ func (s *FacturacionService) ObtenerFacturaPDF(pedidoGuid string) (*dto.Facturac
 		CertificadoEmisor: factura.NumeroCertificadoEmisor, CertificadoSAT: factura.NumeroCertificadoSAT,
 		SelloEmisor: factura.SelloEmisor, SelloSAT: factura.SelloSAT, CadenaOriginalSAT: factura.CadenaOriginalSAT,
 		Items: items, Subtotal: factura.Subtotal.InexactFloat64(), Descuento: factura.Descuento.InexactFloat64(),
-		Impuestos: factura.Impuestos.InexactFloat64(), Total: factura.Total.InexactFloat64(),
+		Impuestos: factura.Impuestos.InexactFloat64(), RetencionISR: retencionISR.InexactFloat64(), Total: factura.Total.InexactFloat64(),
 	}
 	pdfBytes, err := renders.RenderInvoicePDF(reporte)
 	if err != nil {

@@ -94,8 +94,8 @@ func (c *CatalogosRepository) SaveSatMotivosCancelacion(data []any) error {
 				RequiereFolioSustitucion: fmt.Sprintf("%v", fMap["requiereFolioSustitucion"]) == "true",
 			}
 			if err := tx.Clauses(clause.OnConflict{
-				Columns:   []clause.Column{{Name: "cve_motivo"}},
-				DoUpdates: clause.AssignmentColumns([]string{"guid", "motivo_cancelacion", "requiere_folio_sustitucion", "updated_at", "deleted_at"}),
+				Columns:   []clause.Column{{Name: "guid"}},
+				DoUpdates: clause.AssignmentColumns([]string{"cve_motivo", "motivo_cancelacion", "requiere_folio_sustitucion", "updated_at", "deleted_at"}),
 			}).Create(&motivo).Error; err != nil {
 				return fmt.Errorf("error insertando motivo de cancelación SAT: %w", err)
 			}
