@@ -139,7 +139,7 @@ func drawAuditFooter(pdf *gofpdf.Fpdf) {
 	setRGB(pdf, "102,112,133")
 	pdf.SetFont("Arial", "", 6.2)
 	pdf.SetXY(12, 265)
-	pdf.Cell(140, 4, "Formato para conteo físico · Kommerze POS")
+	pdf.Cell(140, 4, "Formato para conteo fisico - Kommerze POS")
 	pdf.SetXY(180, 265)
-	pdf.CellFormat(24, 4, fmt.Sprintf("Página %d", pdf.PageNo()), "", 0, "R", false, 0, "")
+	pdf.CellFormat(24, 4, fmt.Sprintf("Pagina %d", pdf.PageNo()), "", 0, "R", false, 0, "")
 }

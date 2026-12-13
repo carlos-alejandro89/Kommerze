@@ -63,7 +63,7 @@ func NewServices(db *gorm.DB, ctx context.Context, cfg *KommerzConfig) *Services
 		log.Printf("[Services] Modo CAJA — Servidor Local: %s", cfg.LocalServerURL)
 		return &Services{
 			CajaProxy:  proxy,
-			Inventario: NewInventarioService(nil),
+			Inventario: NewInventarioService(nil, "", nil),
 		}
 	}
 
@@ -126,7 +126,7 @@ func NewServices(db *gorm.DB, ctx context.Context, cfg *KommerzConfig) *Services
 		OperacionesSucursal: operacionesSucursal,
 		OperacionesCaja:     operacionesCaja,
 		Catalogos:           catalogos,
-		Inventario:          NewInventarioService(repoInventario),
+		Inventario:          NewInventarioService(repoInventario, apiURL, cloudClient),
 		Cloud:               NewApiCloudService(apiURL, repo, cloudClient),
 		LocalServer:         localServer,
 		NetPayService:       netPayService,

@@ -5,6 +5,8 @@ import (
 	"BitComercio/internal/repository/dto"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +15,63 @@ import (
 )
 
 type InventarioService struct {
-	repo *repository.InventarioRepository
+	repo        *repository.InventarioRepository
+	apiBaseURL  string
+	cloudClient *CloudHttpClient
 }
 
-func NewInventarioService(repo *repository.InventarioRepository) *InventarioService {
-	return &InventarioService{repo: repo}
+func NewInventarioService(repo *repository.InventarioRepository, apiBaseURL string, cloudClient *CloudHttpClient) *InventarioService {
+	return &InventarioService{repo: repo, apiBaseURL: strings.TrimRight(apiBaseURL, "/"), cloudClient: cloudClient}
+}
+
+func (s *InventarioService) RecuperarDesdeCloud(confirmacion string) *dto.ResponseDto {
+	if confirmacion != "sobreescribir-inventario" {
+		return dto.NewResponseDto(false, "La palabra de confirmación no coincide", nil, nil)
+	}
+	if s.repo == nil || s.cloudClient == nil || s.apiBaseURL == "" {
+		return dto.NewResponseDto(false, "La recuperación de inventario solo está disponible en el Servidor Local", nil, nil)
+	}
+	cfg, err := LoadKommerzConfig()
+	if err != nil || cfg.License == nil || strings.TrimSpace(cfg.License.Sucursal.Guid) == "" {
+		return dto.NewResponseDto(false, "No se encontró la sucursal activa en la licencia", nil, nil)
+	}
+
+	endpoint := fmt.Sprintf("%s/sucursales/inventario/recuperar/%s", s.apiBaseURL, cfg.License.Sucursal.Guid)
+	resp, err := s.cloudClient.Get(endpoint)
+	if err != nil {
+		return dto.NewResponseDto(false, "No fue posible consultar el respaldo en la nube", nil, []string{err.Error()})
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return dto.NewResponseDto(false, "No fue posible leer el respaldo recibido", nil, []string{err.Error()})
+	}
+	var response struct {
+		Success bool   `json:"success"`
+		Mensaje string `json:"mensaje"`
+		Data    struct {
+			Backup []repository.InventarioRecuperadoItem `json:"backup"`
+		} `json:"data"`
+	}
+	if err = json.Unmarshal(body, &response); err != nil {
+		return dto.NewResponseDto(false, "La nube devolvió un respaldo inválido", nil, []string{err.Error()})
+	}
+	if resp.StatusCode != http.StatusOK || !response.Success {
+		mensaje := strings.TrimSpace(response.Mensaje)
+		if mensaje == "" {
+			mensaje = fmt.Sprintf("La nube respondió con estado %d", resp.StatusCode)
+		}
+		return dto.NewResponseDto(false, mensaje, nil, nil)
+	}
+	if len(response.Data.Backup) == 0 {
+		return dto.NewResponseDto(false, "No existe un respaldo de inventario para esta sucursal", nil, nil)
+	}
+
+	result, err := s.repo.SobreescribirInventario(response.Data.Backup)
+	if err != nil {
+		return dto.NewResponseDto(false, "No fue posible sobreescribir el inventario local", nil, []string{err.Error()})
+	}
+	return dto.NewResponseDto(true, "Inventario local recuperado y sobreescrito correctamente", result, nil)
 }
 
 func (s *InventarioService) GuardarArchivoJSON(nombreArchivo string, contenido string) *dto.ResponseDto {

@@ -170,6 +170,67 @@ func (s *ReceiptService) BuildTransferReport(pedidoGuid string) (reportmodels.Tr
 	return report, nil
 }
 
+func (s *ReceiptService) BuildMerchandiseWriteOffReport(pedidoGuid string) (reportmodels.MerchandiseWriteOffReport, error) {
+	var report reportmodels.MerchandiseWriteOffReport
+	var header struct {
+		PedidoGuid, Estatus, Negocio, RazonSocial, RFCNegocio         string
+		Sucursal, DireccionSucursal, TelefonoSucursal, CorreoSucursal string
+		Comentarios                                                   string
+		Folio                                                         int
+		Fecha                                                         time.Time
+	}
+	if err := s.db.Raw(`
+		SELECT p.guid::text pedido_guid, p.folio, p.fecha,
+		       COALESCE(es.nombre, 'Completada') estatus,
+		       COALESCE(NULLIF(emp.nombre_comercial, ''), NULLIF(emp.razon_social, ''), 'KOMMERZE') negocio,
+		       COALESCE(emp.razon_social, '') razon_social,
+		       COALESCE(emp.rfc, '') rfc_negocio,
+		       COALESCE(s.nombre_sucursal, 'Sucursal') sucursal,
+		       concat_ws(', ', NULLIF(trim(concat_ws(' ', s.calle, s.exterior, s.interior)), ''),
+		          NULLIF(s.colonia, ''), NULLIF(s.ciudad, ''), NULLIF(s.estado, ''),
+		          CASE WHEN NULLIF(s.codigo_postal, '') IS NULL THEN NULL ELSE 'C.P. ' || s.codigo_postal END) direccion_sucursal,
+		       COALESCE(s.telefono, '') telefono_sucursal,
+		       COALESCE(s.correo, '') correo_sucursal,
+		       COALESCE(p.comentarios, '') comentarios
+		FROM pedidos p
+		JOIN tipos_pedido tp ON tp.id=p.tipo_pedido_id AND tp.guid=?
+		LEFT JOIN estatus es ON es.id=p.estatus_id AND es.deleted_at IS NULL
+		JOIN sucursales s ON s.id=p.sucursal_origen_id AND s.deleted_at IS NULL
+		LEFT JOIN empresas emp ON emp.id=s.empresa_id AND emp.deleted_at IS NULL
+		WHERE p.guid=? AND p.deleted_at IS NULL`, models.TipoPedidoBajaMercanciaGuid, pedidoGuid).Scan(&header).Error; err != nil {
+		return report, err
+	}
+	if header.PedidoGuid == "" {
+		return report, fmt.Errorf("baja de mercancía no encontrada")
+	}
+	report = reportmodels.MerchandiseWriteOffReport{
+		PedidoGuid: header.PedidoGuid, Folio: fmt.Sprintf("BAM-%06d", header.Folio),
+		Estatus: header.Estatus, Negocio: header.Negocio, RazonSocial: header.RazonSocial,
+		RFCNegocio: header.RFCNegocio, Sucursal: header.Sucursal,
+		DireccionSucursal: header.DireccionSucursal, TelefonoSucursal: header.TelefonoSucursal,
+		CorreoSucursal: header.CorreoSucursal, Fecha: header.Fecha, Comentarios: header.Comentarios,
+	}
+	if err := s.db.Raw(`
+		SELECT COALESCE(ne.codigo, '') codigo, COALESCE(pr.descripcion, 'Producto') descripcion,
+		       COALESCE(em.empaque, 'Unidad') unidad, pd.cantidad::double precision cantidad,
+		       pd.precio_venta::double precision precio_unitario,
+		       (pd.cantidad * pd.precio_venta)::double precision importe
+		FROM pedido_detalle pd
+		JOIN pedidos p ON p.id=pd.pedido_id AND p.deleted_at IS NULL
+		JOIN nivel_empaque ne ON ne.id=pd.nivel_id AND ne.deleted_at IS NULL
+		JOIN productos pr ON pr.id=ne.producto_id AND pr.deleted_at IS NULL
+		LEFT JOIN empaques em ON em.id=ne.empaque_id AND em.deleted_at IS NULL
+		WHERE p.guid=? AND pd.deleted_at IS NULL ORDER BY pd.id`, pedidoGuid).Scan(&report.Items).Error; err != nil {
+		return report, err
+	}
+	report.TotalProductos = len(report.Items)
+	for _, item := range report.Items {
+		report.UnidadesTotales += item.Cantidad
+		report.ValorTotal += item.Importe
+	}
+	return report, nil
+}
+
 func (s *ReceiptService) BuildPurchaseReport(pedidoGuid string) (reportmodels.PurchaseReport, error) {
 	var report reportmodels.PurchaseReport
 	var header struct {

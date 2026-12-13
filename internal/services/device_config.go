@@ -100,6 +100,8 @@ func (c ReceiptConfig) EffectiveShowBranchName() bool {
 type KommerzConfig struct {
 	// Rol del dispositivo en la red
 	Role DeviceRole `json:"role"`
+	// DeviceName identifica visualmente a una terminal configurada como Caja.
+	DeviceName string `json:"deviceName,omitempty"`
 
 	// Solo para Role = RoleCaja: URL base del Servidor Local (ej. http://192.168.1.10:8989)
 	LocalServerURL string `json:"localServerUrl,omitempty"`

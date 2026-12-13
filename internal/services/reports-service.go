@@ -428,3 +428,65 @@ func (s *ReportsService) BuildAuditReport(request reportmodels.AuditReportReques
 
 	return report, nil
 }
+
+func (s *ReportsService) BuildBranchInventoryReport(request reportmodels.AuditReportRequest) (reportmodels.BranchInventoryReport, error) {
+	report := reportmodels.BranchInventoryReport{
+		FechaImpresion: time.Now().Format(time.RFC3339),
+		ConExistencia:  request.ConExistencia,
+		Productos:      make([]reportmodels.BranchInventoryReportRow, 0),
+	}
+
+	query := `
+		SELECT
+			COALESCE(NULLIF(TRIM(li.nombre_linea), ''), 'Sin línea') AS linea,
+			COALESCE(NULLIF(TRIM(ma.nombre_marca), ''), 'Sin marca') AS marca,
+			COALESCE(ne.codigo, '') AS codigo,
+			COALESCE(NULLIF(TRIM(pr.descripcion), ''), 'Producto sin descripción') AS producto,
+			COALESCE(NULLIF(TRIM(em.empaque), ''), 'Sin empaque') AS empaque,
+			COALESCE(sp.existencia, 0)::double precision AS existencia,
+			COALESCE(sp.precio_venta, 0)::double precision AS precio_unitario,
+			(COALESCE(sp.precio_venta, 0) * COALESCE(sp.existencia, 0))::double precision AS valor_existencia
+		FROM nivel_empaque ne
+		JOIN productos pr ON pr.id = ne.producto_id AND pr.deleted_at IS NULL
+		LEFT JOIN empaques em ON em.id = ne.empaque_id AND em.deleted_at IS NULL
+		LEFT JOIN lineas li ON li.id = pr.linea_id AND li.deleted_at IS NULL
+		LEFT JOIN marcas ma ON ma.id = pr.marca_id AND ma.deleted_at IS NULL
+		LEFT JOIN sucursal_producto sp ON sp.nivel_id = ne.id AND sp.deleted_at IS NULL
+		WHERE ne.deleted_at IS NULL
+			AND (ne.activo = TRUE OR COALESCE(sp.existencia, 0) > 0)`
+	args := make([]any, 0, 2)
+	if len(request.LineasIDs) > 0 {
+		query += " AND pr.linea_id IN ?"
+		args = append(args, request.LineasIDs)
+	}
+	if len(request.MarcasIDs) > 0 {
+		query += " AND pr.marca_id IN ?"
+		args = append(args, request.MarcasIDs)
+	}
+	if request.ConExistencia {
+		query += " AND COALESCE(sp.existencia, 0) > 0"
+	}
+	query += " ORDER BY linea, producto, empaque, codigo"
+
+	if err := s.db.Raw(query, args...).Scan(&report.Productos).Error; err != nil {
+		return report, fmt.Errorf("no se pudo consultar el inventario de la sucursal: %w", err)
+	}
+	report.TotalProductos = len(report.Productos)
+	for _, row := range report.Productos {
+		report.ValorTotal += row.ValorExistencia
+	}
+
+	if request.SucursalID > 0 {
+		var identity struct{ Sucursal, Empresa string }
+		if err := s.db.Raw(`
+			SELECT COALESCE(s.nombre_sucursal, '') AS sucursal,
+				COALESCE(NULLIF(e.nombre_comercial, ''), e.razon_social, '') AS empresa
+			FROM sucursales s
+			LEFT JOIN empresas e ON e.id = s.empresa_id AND e.deleted_at IS NULL
+			WHERE s.id = ? AND s.deleted_at IS NULL`, request.SucursalID).Scan(&identity).Error; err != nil {
+			return report, fmt.Errorf("no se pudo obtener la sucursal del reporte: %w", err)
+		}
+		report.Sucursal, report.Empresa = identity.Sucursal, identity.Empresa
+	}
+	return report, nil
+}

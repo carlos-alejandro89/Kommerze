@@ -6,6 +6,7 @@ import {
   ServiceSaveKommerzConfig,
   ServiceGetKommerzConfig,
   ServiceTestLocalServerConnection,
+  ServiceConfigurarCaja,
 } from '../../../../wailsjs/go/main/App';
 import { useActivation } from '@/providers/ActivationProvider';
 import { toast } from 'sonner';
@@ -18,6 +19,7 @@ export function LocalServerSetupPage() {
   const [connectionStatus, setConnectionStatus] = useState(null); // null | 'ok' | 'error'
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deviceName, setDeviceName] = useState('');
 
   const handleTest = async () => {
     if (!serverURL || serverURL === 'http://') {
@@ -48,13 +50,19 @@ export function LocalServerSetupPage() {
       toast.error('Primero verifica la conexión al Servidor Local');
       return;
     }
+    if (!deviceName.trim()) {
+      toast.error('Ingresa un nombre para identificar esta caja');
+      return;
+    }
     setSaving(true);
     try {
       const current = await ServiceGetKommerzConfig();
       await ServiceSaveKommerzConfig({
         ...(current || {}),
         localServerUrl: serverURL,
+        deviceName: deviceName.trim(),
       });
+      await ServiceConfigurarCaja(deviceName.trim());
       // Actualizar contexto en memoria para que DeviceGuard deje pasar
       setLocalServerURL(serverURL);
       toast.success('Conexión al Servidor Local configurada');
@@ -102,6 +110,25 @@ export function LocalServerSetupPage() {
 
           {/* Form */}
           <div className="space-y-5">
+            <div className="space-y-1.5">
+              <label htmlFor="deviceName" className="text-sm font-medium text-foreground">
+                Nombre de esta caja
+              </label>
+              <div className="relative">
+                <Monitor className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  id="deviceName"
+                  type="text"
+                  maxLength={100}
+                  placeholder="Ej. Caja 1, Mostrador o Terminal Norte"
+                  value={deviceName}
+                  onChange={(event) => setDeviceName(event.target.value)}
+                  className="w-full rounded-lg border border-border bg-bg-subtle py-2.5 pl-9 pr-3.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">Este nombre identificará los turnos abiertos desde este dispositivo.</p>
+            </div>
+
             {/* URL field */}
             <div className="space-y-1.5">
               <label htmlFor="serverURL" className="text-sm font-medium text-foreground">
@@ -163,7 +190,7 @@ export function LocalServerSetupPage() {
             <button
               type="button"
               onClick={handleSave}
-              disabled={connectionStatus !== 'ok' || saving}
+              disabled={connectionStatus !== 'ok' || !deviceName.trim() || saving}
               className="w-full flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-500/25 hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 transition-all disabled:opacity-40 disabled:cursor-not-allowed mt-1"
             >
               {saving ? (

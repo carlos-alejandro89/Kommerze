@@ -138,6 +138,8 @@ export function usePosService() {
         window.go.main.App.ServiceResolverTransferencia(pedidoGuid, sucursalGuid, estatusGuid);
     const generarReporteTransferencia = (pedidoGuid) =>
         window.go.main.App.ServiceGenerateTransferReport(pedidoGuid);
+    const generarReporteBajaMercancia = (pedidoGuid) =>
+        window.go.main.App.ServiceGenerateMerchandiseWriteOffReport(pedidoGuid);
     const cancelarVenta = (pedidoGuid) => ServiceCancelarVenta(pedidoGuid);
     const generarDocumentoVenta = (pedidoGuid) => ServiceGenerateSaleDocument(pedidoGuid);
 
@@ -253,6 +255,7 @@ export function usePosService() {
         consultarTransferencias,
         resolverTransferencia,
         generarReporteTransferencia,
+        generarReporteBajaMercancia,
         cancelarVenta,
         generarDocumentoVenta,
         imprimirRecibo,

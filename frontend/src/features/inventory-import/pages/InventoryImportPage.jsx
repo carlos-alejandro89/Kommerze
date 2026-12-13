@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   FileJson,
@@ -11,6 +12,8 @@ import {
   PackageCheck,
   RefreshCw,
   UploadCloud,
+  CloudDownload,
+  CloudUpload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -39,7 +42,23 @@ async function guardarInventarioJSON(nombreArchivo, contenido) {
   return service(nombreArchivo, contenido);
 }
 
-export function InventoryImportPanel({ formId = 'inventory-import-form', onStateChange, showSubmitAction = true }) {
+async function recuperarInventarioCloud(confirmacion) {
+  const service = window?.go?.main?.App?.ServiceRecuperarInventarioCloud;
+  if (typeof service !== 'function') {
+    throw new Error('El binding de recuperación aún no está disponible. Reinicia la aplicación con la versión actualizada.');
+  }
+  return service(confirmacion);
+}
+
+async function respaldarInventarioCloud() {
+  const service = window?.go?.main?.App?.ServiceRespaldarInventarioCloud;
+  if (typeof service !== 'function') {
+    throw new Error('El binding de respaldo aún no está disponible. Reinicia la aplicación con la versión actualizada.');
+  }
+  return service();
+}
+
+export function InventoryImportPanel({ formId = 'inventory-import-form', onStateChange, showSubmitAction = true, showCloudRecovery = false }) {
   const inputRef = useRef(null);
   const [file, setFile] = useState(null);
   const [content, setContent] = useState('');
@@ -48,6 +67,15 @@ export function InventoryImportPanel({ formId = 'inventory-import-form', onState
   const [isDragging, setIsDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+  const [isRecovering, setIsRecovering] = useState(false);
+  const [recoveryResult, setRecoveryResult] = useState(null);
+  const [recoveryError, setRecoveryError] = useState('');
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+  const [backupResult, setBackupResult] = useState('');
+  const [backupError, setBackupError] = useState('');
 
   useEffect(() => {
     onStateChange?.({ canSubmit: Boolean(file && content), isSaving });
@@ -112,6 +140,44 @@ export function InventoryImportPanel({ formId = 'inventory-import-form', onState
       setError(err?.message || 'No fue posible guardar el archivo');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleRecovery = async () => {
+    if (confirmation !== 'sobreescribir-inventario') return;
+    setIsRecovering(true);
+    setRecoveryError('');
+    setRecoveryResult(null);
+    try {
+      const response = await recuperarInventarioCloud(confirmation);
+      if (!response?.success) {
+        throw new Error(response?.errors?.[0] || response?.message || 'No fue posible recuperar el inventario');
+      }
+      setRecoveryResult(response.data);
+      setRecoveryOpen(false);
+      setConfirmation('');
+    } catch (err) {
+      setRecoveryError(err?.message || 'No fue posible recuperar el inventario');
+    } finally {
+      setIsRecovering(false);
+    }
+  };
+
+  const handleBackup = async () => {
+    setIsBackingUp(true);
+    setBackupError('');
+    setBackupResult('');
+    try {
+      const response = await respaldarInventarioCloud();
+      if (!response?.success) {
+        throw new Error(response?.errors?.[0] || response?.message || 'No fue posible respaldar el inventario');
+      }
+      setBackupResult(response?.message || 'Inventario respaldado correctamente en la nube');
+      setBackupOpen(false);
+    } catch (err) {
+      setBackupError(err?.message || 'No fue posible respaldar el inventario');
+    } finally {
+      setIsBackingUp(false);
     }
   };
 
@@ -198,6 +264,50 @@ export function InventoryImportPanel({ formId = 'inventory-import-form', onState
               </CardContent>
             </Card>
 
+            {showCloudRecovery && (
+              <Card className="rounded-[1.35rem] border-blue-200/80 bg-blue-50/65 shadow-sm backdrop-blur-xl dark:border-blue-400/20 dark:bg-blue-400/[0.055]">
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 text-blue-700 dark:text-blue-300">
+                      <CloudUpload className="size-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">Respaldar inventario en la nube</h2>
+                      <p className="mt-1 text-xs font-medium leading-5 text-muted-foreground">
+                        Guarda una copia de las existencias y precios actuales de esta sucursal.
+                      </p>
+                    </div>
+                  </div>
+                  <Button type="button" variant="outline" className="mt-4 w-full gap-2 border-blue-300 text-blue-800 hover:bg-blue-100 dark:border-blue-400/30 dark:text-blue-300 dark:hover:bg-blue-400/10" onClick={() => { setBackupError(''); setBackupOpen(true); }}>
+                    <CloudUpload className="size-4" />
+                    Respaldar inventario
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
+            {showCloudRecovery && (
+              <Card className="rounded-[1.35rem] border-amber-200/80 bg-amber-50/65 shadow-sm backdrop-blur-xl dark:border-amber-400/20 dark:bg-amber-400/[0.055]">
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                      <CloudDownload className="size-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-semibold text-foreground">Recuperar desde la nube</h2>
+                      <p className="mt-1 text-xs font-medium leading-5 text-muted-foreground">
+                        Reemplaza completamente el inventario local con el último respaldo disponible.
+                      </p>
+                    </div>
+                  </div>
+                  <Button type="button" variant="outline" className="mt-4 w-full gap-2 border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-400/30 dark:text-amber-300 dark:hover:bg-amber-400/10" onClick={() => { setRecoveryError(''); setRecoveryOpen(true); }}>
+                    <CloudDownload className="size-4" />
+                    Recuperar inventario
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+
             {error && (
               <div className="rounded-[1.15rem] border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/45 dark:text-red-300">
                 <div className="flex gap-2">
@@ -228,7 +338,111 @@ export function InventoryImportPanel({ formId = 'inventory-import-form', onState
                 </div>
               </button>
             )}
+
+            {recoveryResult && (
+              <div className="rounded-[1.15rem] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/45 dark:text-emerald-300">
+                <div className="flex gap-2">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  <div>
+                    <p>Inventario recuperado correctamente</p>
+                    <p className="mt-1 text-xs opacity-85">{recoveryResult.sobreescritos ?? recoveryResult.total ?? 0} productos sobreescritos</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {backupResult && (
+              <div className="rounded-[1.15rem] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/45 dark:text-emerald-300">
+                <div className="flex gap-2">
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+                  <span>{backupResult}</span>
+                </div>
+              </div>
+            )}
           </aside>
+
+          <Dialog open={backupOpen} onOpenChange={(open) => {
+            if (isBackingUp) return;
+            setBackupOpen(open);
+            if (!open) setBackupError('');
+          }}>
+            <DialogContent className="w-[min(520px,94vw)] rounded-2xl">
+              <DialogHeader className="text-left">
+                <div className="flex items-start gap-3 pr-8">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <AlertTriangle className="size-5" />
+                  </div>
+                  <div>
+                    <DialogTitle>Reemplazar respaldo en la nube</DialogTitle>
+                    <DialogDescription className="mt-2 leading-5">
+                      El inventario respaldado actualmente en la nube será reemplazado por las existencias y precios locales de esta sucursal. Esta acción no modifica el inventario local.
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              {backupError && (
+                <div className="flex gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium leading-5 text-red-700 dark:border-red-900/60 dark:bg-red-950/45 dark:text-red-300">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <span>{backupError}</span>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-3">
+                <Button type="button" variant="outline" disabled={isBackingUp} onClick={() => setBackupOpen(false)}>Cancelar</Button>
+                <Button type="button" className="gap-2 bg-amber-600 text-white hover:bg-amber-700" disabled={isBackingUp} onClick={handleBackup}>
+                  {isBackingUp ? <Loader2 className="size-4 animate-spin" /> : <CloudUpload className="size-4" />}
+                  {isBackingUp ? 'Respaldando…' : 'Reemplazar respaldo'}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={recoveryOpen} onOpenChange={(open) => {
+            if (isRecovering) return;
+            setRecoveryOpen(open);
+            if (!open) setConfirmation('');
+          }}>
+            <DialogContent className="w-[min(520px,94vw)] rounded-2xl">
+              <DialogHeader className="text-left">
+                <div className="flex items-start gap-3 pr-8">
+                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-400">
+                    <AlertTriangle className="size-5" />
+                  </div>
+                  <div>
+                    <DialogTitle>Sobreescribir inventario local</DialogTitle>
+                    <DialogDescription className="mt-2 leading-5">
+                      Esta operación eliminará el inventario local actual y lo reemplazará con el respaldo de la nube. Si el inventario local contiene cambios más recientes, se perderán.
+                    </DialogDescription>
+                  </div>
+                </div>
+              </DialogHeader>
+              <div className="space-y-3 pt-2">
+                <label htmlFor="inventory-overwrite-confirmation" className="text-xs font-semibold text-foreground">
+                  Escribe <span className="select-all font-mono text-red-600 dark:text-red-400">sobreescribir-inventario</span> para continuar
+                </label>
+                <input
+                  id="inventory-overwrite-confirmation"
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                  autoComplete="off"
+                  disabled={isRecovering}
+                  className="h-11 w-full rounded-xl border border-border bg-background px-3 font-mono text-sm outline-none transition focus:border-red-400 focus:ring-2 focus:ring-red-500/10 disabled:opacity-60"
+                />
+                {recoveryError && (
+                  <div className="flex gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium leading-5 text-red-700 dark:border-red-900/60 dark:bg-red-950/45 dark:text-red-300">
+                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                    <span>{recoveryError}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-3">
+                <Button type="button" variant="outline" disabled={isRecovering} onClick={() => setRecoveryOpen(false)}>Cancelar</Button>
+                <Button type="button" className="gap-2 bg-red-600 text-white hover:bg-red-700" disabled={confirmation !== 'sobreescribir-inventario' || isRecovering} onClick={handleRecovery}>
+                  {isRecovering ? <Loader2 className="size-4 animate-spin" /> : <AlertTriangle className="size-4" />}
+                  {isRecovering ? 'Recuperando…' : 'Sobreescribir inventario'}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
             <DialogContent className="max-h-[86vh] w-[min(920px,94vw)] max-w-none overflow-hidden rounded-2xl p-0">

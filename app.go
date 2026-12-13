@@ -26,7 +26,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const AppVersion = "1.6.1"
+const AppVersion = "1.6.5"
 
 // App struct
 type App struct {
@@ -275,6 +275,7 @@ func (a *App) receiptService() interface {
 	BuildQuotation(string) (reportmodels.Quotation, error)
 	BuildPurchaseReport(string) (reportmodels.PurchaseReport, error)
 	BuildTransferReport(string) (reportmodels.TransferReport, error)
+	BuildMerchandiseWriteOffReport(string) (reportmodels.MerchandiseWriteOffReport, error)
 	BuildConversionReport(string) (reportmodels.ConversionReport, error)
 } {
 	if a.services.CajaProxy != nil {
@@ -287,6 +288,7 @@ func (a *App) reportsService() interface {
 	BuildSoldProductsReport(string, string, uint) (reportmodels.SoldProductsReport, error)
 	BuildProfitReport(string, string, uint) (reportmodels.ProfitReport, error)
 	BuildAuditReport(reportmodels.AuditReportRequest) (reportmodels.AuditReport, error)
+	BuildBranchInventoryReport(reportmodels.AuditReportRequest) (reportmodels.BranchInventoryReport, error)
 	BuildKardexReport(reportmodels.KardexReportRequest) (reportmodels.KardexReport, error)
 	SearchKardexProducts(string) ([]reportmodels.KardexProductOption, error)
 	RefreshTodayStock(uint) error
@@ -349,6 +351,21 @@ func (a *App) ServiceGenerateAuditReport(request reportmodels.AuditReportRequest
 	}, nil
 }
 
+func (a *App) ServiceGenerateBranchInventoryReport(request reportmodels.AuditReportRequest) (*reportmodels.BranchInventoryReportOutput, error) {
+	report, err := a.reportsService().BuildBranchInventoryReport(request)
+	if err != nil {
+		return nil, err
+	}
+	pdf, err := renders.RenderBranchInventoryPDF(report)
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo generar el inventario de sucursal: %w", err)
+	}
+	return &reportmodels.BranchInventoryReportOutput{
+		Report: report, PDFBase64: base64.StdEncoding.EncodeToString(pdf),
+		FileName: fmt.Sprintf("inventario-sucursal-%s.pdf", time.Now().Format("2006-01-02-1504")),
+	}, nil
+}
+
 func (a *App) ServiceGenerateSoldProductsReport(fechaInicio, fechaFin string, sucursalID uint) (*reportmodels.SoldProductsReportOutput, error) {
 	report, err := a.reportsService().BuildSoldProductsReport(fechaInicio, fechaFin, sucursalID)
 	if err != nil {
@@ -387,6 +404,18 @@ func (a *App) ServiceGenerateTransferReport(pedidoGuid string) (*reportmodels.Do
 		return nil, fmt.Errorf("no se pudo generar el reporte de transferencia: %w", err)
 	}
 	return &reportmodels.DocumentOutput{Kind: "pdf", FileName: "transferencia-" + report.Folio + ".pdf", DataBase64: base64.StdEncoding.EncodeToString(pdf)}, nil
+}
+
+func (a *App) ServiceGenerateMerchandiseWriteOffReport(pedidoGuid string) (*reportmodels.DocumentOutput, error) {
+	report, err := a.receiptService().BuildMerchandiseWriteOffReport(pedidoGuid)
+	if err != nil {
+		return nil, err
+	}
+	pdf, err := renders.RenderMerchandiseWriteOffPDF(report)
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo generar el formato de baja de mercancía: %w", err)
+	}
+	return &reportmodels.DocumentOutput{Kind: "pdf", FileName: "baja-mercancia-" + report.Folio + ".pdf", DataBase64: base64.StdEncoding.EncodeToString(pdf)}, nil
 }
 
 func (a *App) ServiceGeneratePurchaseReport(pedidoGuid string) (*reportmodels.DocumentOutput, error) {
@@ -704,6 +733,23 @@ func (a *App) ServiceGuardarInventarioJSON(nombreArchivo string, contenido strin
 	return a.services.Inventario.GuardarArchivoJSON(nombreArchivo, contenido)
 }
 
+func (a *App) ServiceRecuperarInventarioCloud(confirmacion string) *dto.ResponseDto {
+	if a.services.Inventario == nil {
+		return dto.NewResponseDto(false, "Servicio de inventario no disponible", nil, nil)
+	}
+	return a.services.Inventario.RecuperarDesdeCloud(confirmacion)
+}
+
+func (a *App) ServiceRespaldarInventarioCloud() *dto.ResponseDto {
+	if a.services == nil || a.services.Sync == nil {
+		return dto.NewResponseDto(false, "El respaldo de inventario solo está disponible en el Servidor Local", nil, nil)
+	}
+	if err := a.services.Sync.RespaldarInventarioSucursal(); err != nil {
+		return dto.NewResponseDto(false, "No fue posible respaldar el inventario en la nube", nil, []string{err.Error()})
+	}
+	return dto.NewResponseDto(true, "Inventario respaldado correctamente en la nube", nil, nil)
+}
+
 func (a *App) ServiceConfirmarTransaccion(tipoOperacion *uint, pagosAplicados []dto.PagosAplicadosDto, itemsPedido []dto.PedidoProductoDto, sucursalOrigen *uint, sucursalDestino *uint, operacionCajeroID *uint, clienteGuid string) (*dto.ResponseDto, error) {
 	return a.posService().ConfirmarTransaccion(tipoOperacion, pagosAplicados, itemsPedido, sucursalOrigen, sucursalDestino, operacionCajeroID, clienteGuid)
 }
@@ -865,13 +911,36 @@ func applyReceiptConfig(receipt *reportmodels.Receipt, cfg services.ReceiptConfi
 	receipt.MostrarTelefono = cfg.ShowBranchPhone
 	receipt.MostrarCorreo = cfg.ShowBranchEmail
 	receipt.Leyendas = cfg.Legends
-	receipt.LeyendaGrupos = append(receiptLegendGroups(cfg.LegendGroups), receipt.LeyendaGrupos...)
+	receipt.LeyendaGrupos = mergeReceiptLegendGroups(receiptLegendGroups(cfg.LegendGroups), receipt.LeyendaGrupos)
 }
 
 func receiptLegendGroups(groups []services.ReceiptLegendGroup) []reportmodels.ReceiptLegendGroup {
 	result := make([]reportmodels.ReceiptLegendGroup, 0, len(groups))
 	for _, group := range groups {
 		result = append(result, reportmodels.ReceiptLegendGroup{Text: group.Text, Bold: group.Bold})
+	}
+	return result
+}
+
+func mergeReceiptLegendGroups(groups ...[]reportmodels.ReceiptLegendGroup) []reportmodels.ReceiptLegendGroup {
+	result := make([]reportmodels.ReceiptLegendGroup, 0)
+	seen := make(map[string]struct{})
+	for _, collection := range groups {
+		for _, group := range collection {
+			text := strings.TrimSpace(group.Text)
+			if text == "" {
+				continue
+			}
+			// En modo Caja el mismo texto puede llegar desde el Servidor Local y
+			// desde la configuración local con un estilo distinto. El contenido,
+			// no la negrita, identifica a la leyenda para evitar imprimirla dos veces.
+			key := strings.ToLower(strings.Join(strings.Fields(text), " "))
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+			result = append(result, reportmodels.ReceiptLegendGroup{Text: text, Bold: group.Bold})
+		}
 	}
 	return result
 }
@@ -1196,12 +1265,54 @@ func (a *App) ServiceObtenerCajaConfigurada() (*models.Caja, error) {
 		return nil, fmt.Errorf("no se pudo identificar el dispositivo: %w", err)
 	}
 	if a.services.CajaProxy != nil {
-		return a.services.CajaProxy.ObtenerCajaConfigurada(clave)
+		caja, lookupErr := a.services.CajaProxy.ObtenerCajaConfigurada(clave)
+		if lookupErr == nil {
+			return caja, nil
+		}
+		// Compatibilidad con terminales que ya guardaron un nombre localmente,
+		// pero todavía no cuentan con el registro correspondiente en el servidor.
+		if cfg, cfgErr := services.LoadKommerzConfig(); cfgErr == nil && strings.TrimSpace(cfg.DeviceName) != "" {
+			return a.services.CajaProxy.ConfigurarCaja(clave, cfg.DeviceName)
+		}
+		return nil, lookupErr
 	}
 	if a.services.OperacionesCaja == nil {
 		return nil, fmt.Errorf("servicio de caja no disponible")
 	}
 	return a.services.OperacionesCaja.ObtenerCajaConfigurada(clave)
+}
+
+func (a *App) ServiceConfigurarCaja(nombre string) (*models.Caja, error) {
+	nombre = strings.TrimSpace(nombre)
+	if nombre == "" {
+		return nil, fmt.Errorf("ingresa un nombre para identificar esta caja")
+	}
+	clave, err := services.GetMachineID()
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo identificar el dispositivo: %w", err)
+	}
+	cfg, err := services.LoadKommerzConfig()
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo leer la configuración del dispositivo: %w", err)
+	}
+	if cfg.Role != services.RoleCaja {
+		return nil, fmt.Errorf("esta operación solo está disponible en dispositivos modo Caja")
+	}
+	if strings.TrimSpace(cfg.LocalServerURL) == "" {
+		return nil, fmt.Errorf("configura primero la URL del Servidor Local")
+	}
+	// Se crea con la URL persistida para soportar cambios de servidor sin
+	// depender de la instancia del proxy construida al iniciar la aplicación.
+	proxy := services.NewCajaProxyService(cfg.LocalServerURL)
+	caja, err := proxy.ConfigurarCaja(clave, nombre)
+	if err != nil {
+		return nil, err
+	}
+	cfg.DeviceName = nombre
+	if err := services.SaveKommerzConfig(cfg); err != nil {
+		return nil, fmt.Errorf("la caja se registró, pero no se pudo guardar su nombre localmente: %w", err)
+	}
+	return caja, nil
 }
 
 // ServiceObtenerResumenCajero calcula y devuelve el resumen de ingresos del turno del cajero.

@@ -12,6 +12,7 @@ import (
 )
 
 func RenderReceiptPDF(r models.Receipt) ([]byte, error) {
+	const logoTitleSpacing = 4.0
 	r.Sucursal = optionalText(r.Sucursal)
 	r.Direccion = optionalText(r.Direccion)
 	r.Telefono = optionalText(r.Telefono)
@@ -22,7 +23,7 @@ func RenderReceiptPDF(r models.Receipt) ([]byte, error) {
 	if r.MostrarLogo && strings.TrimSpace(r.Logo) != "" {
 		if logo, ok := decodeReceiptLogo(r.Logo); ok {
 			logoWidth, logoHeight = proportionalLogoSize(logo, 42, 16)
-			headerExtraHeight += logoHeight + 1.3
+			headerExtraHeight += logoHeight + logoTitleSpacing
 		}
 	}
 	for _, visibleText := range []struct {
@@ -62,13 +63,13 @@ func RenderReceiptPDF(r models.Receipt) ([]byte, error) {
 			pdf.RegisterImageOptionsReader("receipt-business-logo", options, bytes.NewReader(logo))
 			if pdf.Error() == nil && logoWidth > 0 && logoHeight > 0 {
 				pdf.ImageOptions("receipt-business-logo", (80-logoWidth)/2, pdf.GetY(), logoWidth, logoHeight, false, options, 0, "")
-				// Aproximadamente cinco píxeles visuales entre imagen y encabezado.
-				pdf.Ln(logoHeight + 1.3)
+				// Un renglón completo separa el logotipo del título del ticket.
+				pdf.Ln(logoHeight + logoTitleSpacing)
 			}
 		}
 	}
-	pdf.SetFont("Courier", "B", 17)
-	pdf.MultiCell(70, 7, tr(strings.ToUpper(r.Negocio)), "", "C", false)
+	pdf.SetFont("Courier", "B", 15)
+	pdf.MultiCell(70, 6, tr(strings.ToUpper(r.Negocio)), "", "C", false)
 	pdf.SetFont("Courier", "", 8)
 	for _, header := range []struct {
 		visible bool

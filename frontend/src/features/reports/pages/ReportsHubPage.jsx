@@ -19,6 +19,14 @@ const REPORTS = [
     tag: 'Inventario',
   },
   {
+    title: 'Inventario Sucursal',
+    description: 'Existencias valorizadas por precio de venta, con totales por línea y total global.',
+    icon: PackageCheck,
+    color: '#2575f5',
+    path: '/reports/branch-inventory',
+    tag: 'Inventario',
+  },
+  {
     title: 'Utilidad de ventas',
     description: 'Venta, costo y utilidad de las ventas confirmadas por periodo.',
     icon: TrendingUp,

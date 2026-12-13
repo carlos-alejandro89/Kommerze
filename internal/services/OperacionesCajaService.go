@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
 
 	"BitComercio/internal/models"
 	"BitComercio/internal/repository"
@@ -26,6 +27,21 @@ func NewOperacionesCajaService(db *gorm.DB) *OperacionesCajaService {
 }
 
 func (s *OperacionesCajaService) ObtenerCajaConfigurada(clave string) (*models.Caja, error) {
+	return s.cajasRepo.ObtenerPorClave(clave)
+}
+
+func (s *OperacionesCajaService) ConfigurarCaja(clave, nombre string) (*models.Caja, error) {
+	clave = strings.TrimSpace(clave)
+	nombre = strings.TrimSpace(nombre)
+	if clave == "" {
+		return nil, fmt.Errorf("identificador del dispositivo requerido")
+	}
+	if nombre == "" {
+		return nil, fmt.Errorf("nombre de la caja requerido")
+	}
+	if err := s.cajasRepo.ActivarCaja(models.Caja{Clave: clave, Nombre: nombre, Activa: true, PermiteVentas: true}); err != nil {
+		return nil, fmt.Errorf("no se pudo configurar la caja: %w", err)
+	}
 	return s.cajasRepo.ObtenerPorClave(clave)
 }
 

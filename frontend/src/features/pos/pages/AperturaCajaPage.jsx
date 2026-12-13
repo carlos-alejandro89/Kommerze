@@ -9,6 +9,7 @@ import {
   ServiceObtenerOperacionSucursalActiva,
   ServiceObtenerOperacionCajeroActiva,
   ServiceObtenerCajaConfigurada,
+  ServiceConfigurarCaja,
   ServiceAbrirCaja,
 } from '../../../../wailsjs/go/main/App';
 import { Alert, AlertIcon, AlertContent, AlertTitle } from '@/components/ui/alert';
@@ -68,18 +69,28 @@ export function AperturaCajaPage() {
 
   const handleAbrir = async (e) => {
     e.preventDefault();
-    if (!cajaNombre.trim()) { toast.error('No se encontró el nombre configurado para esta caja'); return; }
+    if (!cajaNombre.trim()) { toast.error('Ingresa un nombre para identificar esta caja'); return; }
     if (!fondoApertura || isNaN(parseFloat(fondoApertura))) { toast.error('Ingresa un fondo de apertura válido'); return; }
     if (!opSucursal?.ID && !opSucursal?.id) { toast.error('No hay jornada activa en la sucursal'); return; }
     if (!responsableID) { toast.error('No se pudo identificar al cajero'); return; }
 
     setSubmitting(true);
     try {
+      let resolvedCajaID = cajaID;
+      let resolvedCajaNombre = cajaNombre.trim();
+      if (!resolvedCajaID) {
+        const caja = await ServiceConfigurarCaja(resolvedCajaNombre);
+        resolvedCajaID = caja?.ID || caja?.id || 0;
+        resolvedCajaNombre = caja?.Nombre || caja?.nombre || resolvedCajaNombre;
+        if (!resolvedCajaID) throw new Error('No fue posible registrar esta caja en el Servidor Local');
+        setCajaID(resolvedCajaID);
+        setCajaNombre(resolvedCajaNombre);
+      }
       const res = await ServiceAbrirCaja({
         OperacionSucursalID: opSucursal?.ID || opSucursal?.id,
         ResponsableCajaID:   responsableID,
-        CajaID:              cajaID,
-        CajaNombre:          cajaNombre.trim(),
+        CajaID:              resolvedCajaID,
+        CajaNombre:          resolvedCajaNombre,
         FondoCajaApertura:   parseFloat(fondoApertura),
       });
       if (res?.success) {
@@ -159,12 +170,15 @@ export function AperturaCajaPage() {
             <input
               id="cajaNombre"
               type="text"
-              placeholder="Caja no configurada"
+              placeholder="Ej. Caja 1 o Mostrador"
               value={cajaNombre}
-              readOnly
-              aria-readonly="true"
-              className="w-full cursor-default rounded-lg border border-border bg-muted/55 px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none"
+              onChange={(event) => setCajaNombre(event.target.value)}
+              readOnly={Boolean(cajaID)}
+              aria-readonly={Boolean(cajaID)}
+              maxLength={100}
+              className={cn('w-full rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/30', cajaID ? 'cursor-default bg-muted/55' : 'bg-background')}
             />
+            {!cajaID && <p className="text-xs text-amber-600">Esta terminal aún no está registrada. Asigna un nombre; se guardará al abrir la caja.</p>}
           </div>
 
           {/* Fondo de apertura */}

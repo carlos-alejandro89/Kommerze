@@ -1976,6 +1976,109 @@ export namespace models {
 	    }
 	}
 	
+	export class BranchInventoryReportRow {
+	    Linea: string;
+	    Marca: string;
+	    Codigo: string;
+	    Producto: string;
+	    Empaque: string;
+	    Existencia: number;
+	    PrecioUnitario: number;
+	    ValorExistencia: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchInventoryReportRow(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Linea = source["Linea"];
+	        this.Marca = source["Marca"];
+	        this.Codigo = source["Codigo"];
+	        this.Producto = source["Producto"];
+	        this.Empaque = source["Empaque"];
+	        this.Existencia = source["Existencia"];
+	        this.PrecioUnitario = source["PrecioUnitario"];
+	        this.ValorExistencia = source["ValorExistencia"];
+	    }
+	}
+	export class BranchInventoryReport {
+	    Empresa: string;
+	    Sucursal: string;
+	    FechaImpresion: string;
+	    ConExistencia: boolean;
+	    Productos: BranchInventoryReportRow[];
+	    TotalProductos: number;
+	    ValorTotal: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchInventoryReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Empresa = source["Empresa"];
+	        this.Sucursal = source["Sucursal"];
+	        this.FechaImpresion = source["FechaImpresion"];
+	        this.ConExistencia = source["ConExistencia"];
+	        this.Productos = this.convertValues(source["Productos"], BranchInventoryReportRow);
+	        this.TotalProductos = source["TotalProductos"];
+	        this.ValorTotal = source["ValorTotal"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BranchInventoryReportOutput {
+	    Report: BranchInventoryReport;
+	    PDFBase64: string;
+	    FileName: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BranchInventoryReportOutput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Report = this.convertValues(source["Report"], BranchInventoryReport);
+	        this.PDFBase64 = source["PDFBase64"];
+	        this.FileName = source["FileName"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class Caja {
 	    ID: number;
 	    Guid: number[];
@@ -3091,6 +3194,7 @@ export namespace services {
 	}
 	export class KommerzConfig {
 	    role: string;
+	    deviceName?: string;
 	    localServerUrl?: string;
 	    cloudEmail?: string;
 	    cloudPassword?: string;
@@ -3121,6 +3225,7 @@ export namespace services {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.role = source["role"];
+	        this.deviceName = source["deviceName"];
 	        this.localServerUrl = source["localServerUrl"];
 	        this.cloudEmail = source["cloudEmail"];
 	        this.cloudPassword = source["cloudPassword"];

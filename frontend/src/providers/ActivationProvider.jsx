@@ -40,6 +40,7 @@ export const ActivationProvider = ({ children }) => {
         }
 
         setDeviceRole(cfg.role);
+        setDeviceName(cfg.deviceName || '');
 
         // El nombre visible del dispositivo es el asignado al activar/configurar
         // la caja, no el nombre de la jornada de la sucursal.

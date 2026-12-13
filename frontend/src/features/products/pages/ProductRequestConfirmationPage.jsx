@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Check, CircleCheckBig, ClipboardCopy, PackagePlus, Store, Truck, Trash2,
+  Check, CircleCheckBig, ClipboardCopy, FileText, Loader2, PackagePlus, Store, Truck, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { usePosService } from '@/features/pos/usePosService';
 
 const money = (value) => Number(value || 0).toLocaleString('es-MX', {
   style: 'currency',
@@ -15,12 +17,19 @@ export function ProductRequestConfirmationPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const confirmation = location.state?.confirmation;
+  const posService = usePosService();
   const [isPulsing, setIsPulsing] = useState(true);
+  const [generatingPDF, setGeneratingPDF] = useState(false);
+  const [pdfViewer, setPdfViewer] = useState({ open: false, url: '', fileName: '' });
 
   useEffect(() => {
     const timer = setTimeout(() => setIsPulsing(false), 4000);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => () => {
+    if (pdfViewer.url) URL.revokeObjectURL(pdfViewer.url);
+  }, [pdfViewer.url]);
 
   if (!confirmation) {
     return (
@@ -42,6 +51,30 @@ export function ProductRequestConfirmationPage() {
   const copyFolio = async () => {
     await navigator.clipboard.writeText(folio);
     toast.success('Folio copiado');
+  };
+
+  const openWriteOffPDF = async () => {
+    const pedidoGuid = confirmation.pedidoGuid || confirmation.PedidoGuid;
+    if (!pedidoGuid) {
+      toast.error('No se encontró el identificador de la baja de mercancía');
+      return;
+    }
+    setGeneratingPDF(true);
+    try {
+      const result = await posService.generarReporteBajaMercancia(pedidoGuid);
+      const base64 = result?.dataBase64 || result?.DataBase64;
+      if (!base64) throw new Error('El reporte no contiene un documento PDF');
+      const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      setPdfViewer(current => {
+        if (current.url) URL.revokeObjectURL(current.url);
+        return { open: true, url, fileName: result?.fileName || result?.FileName || `baja-mercancia-${folio}.pdf` };
+      });
+    } catch (error) {
+      toast.error(`No se pudo generar el formato: ${String(error).replace(/^Error:\s*/, '')}`);
+    } finally {
+      setGeneratingPDF(false);
+    }
   };
 
   return (
@@ -92,6 +125,12 @@ export function ProductRequestConfirmationPage() {
         </div>
 
         <div className="flex w-full max-w-3xl flex-col gap-3 sm:flex-row">
+          {!isTransfer && (
+            <button type="button" disabled={generatingPDF} onClick={openWriteOffPDF} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 text-xs font-bold uppercase tracking-wider text-red-700 transition hover:bg-red-100 disabled:opacity-60 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">
+              {generatingPDF ? <Loader2 className="size-4 animate-spin" /> : <FileText className="size-4" />}
+              {generatingPDF ? 'Generando…' : 'Ver / imprimir PDF'}
+            </button>
+          )}
           <button type="button" onClick={() => navigate('/products')} className="group relative flex h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-[#002366] to-[#001233] text-xs font-black uppercase tracking-wider text-white shadow-[0_8px_30px_rgba(0,35,102,0.2)] transition active:scale-[.98]">
             <PackagePlus className="relative z-10 size-4" />
             <span className="relative z-10">Nueva solicitud</span>
@@ -101,6 +140,16 @@ export function ProductRequestConfirmationPage() {
             Volver al inicio
           </button>
         </div>
+
+        <Dialog open={pdfViewer.open} onOpenChange={(open) => setPdfViewer(current => ({ ...current, open }))}>
+          <DialogContent className="flex h-[92vh] w-[min(1100px,96vw)] max-w-none flex-col overflow-hidden rounded-2xl border-border/70 p-0">
+            <DialogHeader className="border-b border-border bg-surface px-6 py-4 text-left">
+              <DialogTitle>Formato de baja de mercancía {folio}</DialogTitle>
+              <DialogDescription>Vista previa lista para imprimir o descargar.</DialogDescription>
+            </DialogHeader>
+            {pdfViewer.url && <iframe title={pdfViewer.fileName} src={pdfViewer.url} className="min-h-0 w-full flex-1 bg-zinc-100" />}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

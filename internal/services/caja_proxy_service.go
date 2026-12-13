@@ -78,6 +78,16 @@ func (c *CajaProxyService) BuildAuditReport(request reportmodels.AuditReportRequ
 	return result.Data, nil
 }
 
+func (c *CajaProxyService) BuildBranchInventoryReport(request reportmodels.AuditReportRequest) (reportmodels.BranchInventoryReport, error) {
+	var result struct {
+		Data reportmodels.BranchInventoryReport `json:"data"`
+	}
+	if err := c.post("/local/reportes/inventario-sucursal", request, &result); err != nil {
+		return reportmodels.BranchInventoryReport{}, err
+	}
+	return result.Data, nil
+}
+
 func (c *CajaProxyService) SearchKardexProducts(search string) ([]reportmodels.KardexProductOption, error) {
 	var result struct {
 		Data []reportmodels.KardexProductOption `json:"data"`
@@ -116,15 +126,28 @@ func (c *CajaProxyService) get(path string, out any) error {
 }
 
 func (c *CajaProxyService) post(path string, body any, out any) error {
+	return c.sendJSON(http.MethodPost, path, body, out)
+}
+
+func (c *CajaProxyService) put(path string, body any, out any) error {
+	return c.sendJSON(http.MethodPut, path, body, out)
+}
+
+func (c *CajaProxyService) sendJSON(method, path string, body any, out any) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	resp, err := c.client.Post(
+	req, err := http.NewRequest(
+		method,
 		fmt.Sprintf("%s%s", c.serverURL, path),
-		"application/json",
 		bytes.NewReader(data),
 	)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("error conectando al Servidor Local: %w", err)
 	}
@@ -506,6 +529,17 @@ func (c *CajaProxyService) BuildTransferReport(pedidoGuid string) (reportmodels.
 	return result.Data, nil
 }
 
+func (c *CajaProxyService) BuildMerchandiseWriteOffReport(pedidoGuid string) (reportmodels.MerchandiseWriteOffReport, error) {
+	var result struct {
+		Success bool                                   `json:"success"`
+		Data    reportmodels.MerchandiseWriteOffReport `json:"data"`
+	}
+	if err := c.get(fmt.Sprintf("/local/bajas-mercancia/pdf-data?pedidoGuid=%s", url.QueryEscape(pedidoGuid)), &result); err != nil {
+		return reportmodels.MerchandiseWriteOffReport{}, err
+	}
+	return result.Data, nil
+}
+
 func (c *CajaProxyService) BuildConversionReport(pedidoGuid string) (reportmodels.ConversionReport, error) {
 	var result struct {
 		Success bool                          `json:"success"`
@@ -816,7 +850,7 @@ func (c *CajaProxyService) AbrirCaja(datos dto.AbrirCajaDto) *dto.ResponseDto {
 // CerrarCaja delega el cierre de turno al Servidor Local.
 func (c *CajaProxyService) CerrarCaja(datos dto.CerrarCajaDto) *dto.ResponseDto {
 	var result dto.ResponseDto
-	if err := c.post("/local/cajero/turno/cerrar", datos, &result); err != nil {
+	if err := c.put("/local/cajero/turno/cerrar", datos, &result); err != nil {
 		return &dto.ResponseDto{Success: false, Message: err.Error()}
 	}
 	return &result
@@ -837,6 +871,17 @@ func (c *CajaProxyService) ObtenerCajaConfigurada(clave string) (*models.Caja, e
 		Data    models.Caja `json:"data"`
 	}
 	if err := c.get("/local/cajero/configurada?clave="+url.QueryEscape(clave), &result); err != nil {
+		return nil, err
+	}
+	return &result.Data, nil
+}
+
+func (c *CajaProxyService) ConfigurarCaja(clave, nombre string) (*models.Caja, error) {
+	var result struct {
+		Success bool        `json:"success"`
+		Data    models.Caja `json:"data"`
+	}
+	if err := c.post("/local/cajero/configurar", map[string]string{"clave": clave, "nombre": nombre}, &result); err != nil {
 		return nil, err
 	}
 	return &result.Data, nil

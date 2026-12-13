@@ -78,6 +78,10 @@ export function ServiceConciliarAuditoria(arg1) {
   return window['go']['main']['App']['ServiceConciliarAuditoria'](arg1);
 }
 
+export function ServiceConfigurarCaja(arg1) {
+  return window['go']['main']['App']['ServiceConfigurarCaja'](arg1);
+}
+
 export function ServiceConfigureCloud(arg1, arg2, arg3) {
   return window['go']['main']['App']['ServiceConfigureCloud'](arg1, arg2, arg3);
 }
@@ -178,6 +182,10 @@ export function ServiceGenerateAuditResultPDF(arg1, arg2, arg3) {
   return window['go']['main']['App']['ServiceGenerateAuditResultPDF'](arg1, arg2, arg3);
 }
 
+export function ServiceGenerateBranchInventoryReport(arg1) {
+  return window['go']['main']['App']['ServiceGenerateBranchInventoryReport'](arg1);
+}
+
 export function ServiceGenerateCobranzaReceipt(arg1) {
   return window['go']['main']['App']['ServiceGenerateCobranzaReceipt'](arg1);
 }
@@ -188,6 +196,10 @@ export function ServiceGenerateConversionReport(arg1) {
 
 export function ServiceGenerateKardexReport(arg1) {
   return window['go']['main']['App']['ServiceGenerateKardexReport'](arg1);
+}
+
+export function ServiceGenerateMerchandiseWriteOffReport(arg1) {
+  return window['go']['main']['App']['ServiceGenerateMerchandiseWriteOffReport'](arg1);
 }
 
 export function ServiceGenerateProfitReport(arg1, arg2, arg3) {
@@ -406,6 +418,10 @@ export function ServicePrintReceipt(arg1) {
   return window['go']['main']['App']['ServicePrintReceipt'](arg1);
 }
 
+export function ServiceRecuperarInventarioCloud(arg1) {
+  return window['go']['main']['App']['ServiceRecuperarInventarioCloud'](arg1);
+}
+
 export function ServiceRefreshTodayStock(arg1) {
   return window['go']['main']['App']['ServiceRefreshTodayStock'](arg1);
 }
@@ -420,6 +436,10 @@ export function ServiceResetPassword(arg1, arg2) {
 
 export function ServiceResolverTransferencia(arg1, arg2, arg3) {
   return window['go']['main']['App']['ServiceResolverTransferencia'](arg1, arg2, arg3);
+}
+
+export function ServiceRespaldarInventarioCloud() {
+  return window['go']['main']['App']['ServiceRespaldarInventarioCloud']();
 }
 
 export function ServiceRestartApp() {

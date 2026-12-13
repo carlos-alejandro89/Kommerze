@@ -86,3 +86,30 @@ type AuditReportOutput struct {
 	PDFBase64 string
 	FileName  string
 }
+
+type BranchInventoryReportRow struct {
+	Linea           string
+	Marca           string
+	Codigo          string
+	Producto        string
+	Empaque         string
+	Existencia      float64
+	PrecioUnitario  float64
+	ValorExistencia float64
+}
+
+type BranchInventoryReport struct {
+	Empresa        string
+	Sucursal       string
+	FechaImpresion string
+	ConExistencia  bool
+	Productos      []BranchInventoryReportRow
+	TotalProductos int
+	ValorTotal     float64
+}
+
+type BranchInventoryReportOutput struct {
+	Report    BranchInventoryReport
+	PDFBase64 string
+	FileName  string
+}

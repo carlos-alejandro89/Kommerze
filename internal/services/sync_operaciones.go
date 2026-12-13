@@ -81,6 +81,22 @@ func (s *SyncService) SyncOperacionesPendientes() error {
 	return nil
 }
 
+// RespaldarInventarioSucursal reemplaza manualmente el respaldo de inventario
+// de la sucursal en Cloud usando la misma rutina invocada al cerrar la jornada.
+func (s *SyncService) RespaldarInventarioSucursal() error {
+	s.operationsMu.Lock()
+	defer s.operationsMu.Unlock()
+
+	cfg, err := LoadKommerzConfig()
+	if err != nil {
+		return fmt.Errorf("no se pudo cargar la configuración del dispositivo: %w", err)
+	}
+	if cfg.License == nil || strings.TrimSpace(cfg.License.Sucursal.Guid) == "" {
+		return fmt.Errorf("no se encontró la sucursal activa en la licencia")
+	}
+	return s.respaldarInventarioSucursal(strings.TrimSpace(cfg.License.Sucursal.Guid))
+}
+
 // syncOperacionSucursal sincroniza una jornada con el cloud.
 // Si la jornada está abierta (FechaFin nil) → POST iniciar.
 // Si está cerrada → POST iniciar + PUT finalizar (para garantizar consistencia).

@@ -22,6 +22,7 @@ import {
   ServiceGetLocalIP,
   ServiceTestPrintReceipt,
   ServiceSelectInvoiceFolder,
+  ServiceConfigurarCaja,
 } from '../../../../wailsjs/go/main/App';
 
 const normalizeReceiptConfig = (receipt) => {
@@ -63,6 +64,7 @@ export function SettingsPage() {
 
   // Caja: config de conexión al Servidor Local
   const [serverURL, setServerURL]     = useState(ctxServerURL || '');
+  const [deviceName, setDeviceName]   = useState('');
   const [connStatus, setConnStatus]   = useState(null);
   const [testingConn, setTestingConn] = useState(false);
   const [savingConn, setSavingConn]   = useState(false);
@@ -103,6 +105,7 @@ export function SettingsPage() {
       try {
         const cfg = await ServiceGetKommerzConfig();
         if (cfg?.localServerUrl) setServerURL(cfg.localServerUrl);
+        setDeviceName(cfg?.deviceName || '');
         setCloudAPIURL(cfg?.cloudApiUrl || DEFAULT_CLOUD_API_URL);
         setFacturacion({
           apiHost: cfg?.facturacionApiHost || '',
@@ -183,11 +186,13 @@ export function SettingsPage() {
 
   const handleSaveConn = async () => {
     if (connStatus !== 'ok') { toast.error('Verifica la conexión primero'); return; }
+    if (!deviceName.trim()) { toast.error('Ingresa un nombre para identificar esta caja'); return; }
     setSavingConn(true);
     try {
       const current = await ServiceGetKommerzConfig();
-      await ServiceSaveKommerzConfig({ ...(current || {}), localServerUrl: serverURL });
-      toast.success('URL del Servidor Local actualizada');
+      await ServiceSaveKommerzConfig({ ...(current || {}), localServerUrl: serverURL, deviceName: deviceName.trim() });
+      await ServiceConfigurarCaja(deviceName.trim());
+      toast.success('Caja y conexión actualizadas');
     } catch (err) { toast.error(String(err)); }
     finally { setSavingConn(false); }
   };
@@ -336,7 +341,7 @@ export function SettingsPage() {
     { id: 'correo',      label: 'Correo SMTP',           icon: Mail },
     { id: 'terminal',    label: 'Terminal Cobro',        icon: CreditCard },
     { id: 'cloud',       label: 'Nube y Sincronización', icon: Cloud,     serverOnly: true },
-    { id: 'inventario',  label: 'Importar inventario',   icon: PackagePlus, serverOnly: true },
+    { id: 'inventario',  label: 'Inventario Sucursal',   icon: PackagePlus, serverOnly: true },
     { id: 'local',       label: 'Base de Datos Local',   icon: HardDrive, serverOnly: true },
     { id: 'facturacion', label: 'Facturación',            icon: FileKey2,  serverOnly: true },
   ];
@@ -465,6 +470,18 @@ export function SettingsPage() {
                   {/* Caja: cambiar URL del Servidor Local */}
                   {deviceRole === 'caja' && (
                     <div className="space-y-3">
+                      <label className={settingsLabelClass}>Nombre de esta caja</label>
+                      <div className="relative">
+                        <Monitor className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={deviceName}
+                          onChange={(event) => setDeviceName(event.target.value)}
+                          placeholder="Ej. Caja 1, Mostrador o Terminal Norte"
+                          className={cn(settingsInputClass, 'pl-10')}
+                        />
+                      </div>
                       <label className={settingsLabelClass}>URL del Servidor Local</label>
                       <div className="relative">
                         <Globe className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
@@ -915,12 +932,13 @@ export function SettingsPage() {
           {activeTab === 'inventario' && (
             <>
               <p className="text-sm text-muted-foreground">
-                Importa productos y existencias desde un archivo JSON validado.
+                Importa, recupera o respalda las existencias de esta sucursal.
               </p>
               <InventoryImportPanel
                 formId="settings-inventory-import-form"
                 onStateChange={setInventoryImportState}
                 showSubmitAction={false}
+                showCloudRecovery
               />
             </>
           )}

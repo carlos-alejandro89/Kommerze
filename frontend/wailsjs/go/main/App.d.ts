@@ -3,8 +3,8 @@
 import {dto} from '../models';
 import {services} from '../models';
 import {requestdto} from '../models';
-import {uuid} from '../models';
 import {models} from '../models';
+import {uuid} from '../models';
 
 export function NetPayAuthGetToken():Promise<dto.ResponseDto>;
 
@@ -43,6 +43,8 @@ export function ServiceCobranzaDashboard():Promise<dto.CobranzaDashboardDto>;
 export function ServiceCobranzaDetalle(arg1:string):Promise<dto.CobranzaDetalleDto>;
 
 export function ServiceConciliarAuditoria(arg1:string):Promise<dto.ResponseDto>;
+
+export function ServiceConfigurarCaja(arg1:string):Promise<models.Caja>;
 
 export function ServiceConfigureCloud(arg1:string,arg2:string,arg3:string):Promise<dto.ResponseDto>;
 
@@ -94,11 +96,15 @@ export function ServiceGenerateAuditReport(arg1:models.AuditReportRequest):Promi
 
 export function ServiceGenerateAuditResultPDF(arg1:string,arg2:string,arg3:boolean):Promise<models.DocumentOutput>;
 
+export function ServiceGenerateBranchInventoryReport(arg1:models.AuditReportRequest):Promise<models.BranchInventoryReportOutput>;
+
 export function ServiceGenerateCobranzaReceipt(arg1:string):Promise<models.DocumentOutput>;
 
 export function ServiceGenerateConversionReport(arg1:string):Promise<models.DocumentOutput>;
 
 export function ServiceGenerateKardexReport(arg1:models.KardexReportRequest):Promise<models.KardexReportOutput>;
+
+export function ServiceGenerateMerchandiseWriteOffReport(arg1:string):Promise<models.DocumentOutput>;
 
 export function ServiceGenerateProfitReport(arg1:string,arg2:string,arg3:number):Promise<models.ProfitReportOutput>;
 
@@ -208,6 +214,8 @@ export function ServicePrintCobranzaReceipt(arg1:string):Promise<void>;
 
 export function ServicePrintReceipt(arg1:string):Promise<models.DocumentOutput>;
 
+export function ServiceRecuperarInventarioCloud(arg1:string):Promise<dto.ResponseDto>;
+
 export function ServiceRefreshTodayStock(arg1:number):Promise<void>;
 
 export function ServiceRegistrarCobro(arg1:dto.RegistrarCobroDto):Promise<dto.CobranzaResultadoDto>;
@@ -215,6 +223,8 @@ export function ServiceRegistrarCobro(arg1:dto.RegistrarCobroDto):Promise<dto.Co
 export function ServiceResetPassword(arg1:string,arg2:string):Promise<models.Usuario>;
 
 export function ServiceResolverTransferencia(arg1:string,arg2:string,arg3:string):Promise<void>;
+
+export function ServiceRespaldarInventarioCloud():Promise<dto.ResponseDto>;
 
 export function ServiceRestartApp():Promise<void>;
 

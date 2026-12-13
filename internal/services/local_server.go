@@ -177,12 +177,14 @@ func (l *LocalServerService) Start(addr string) {
 	mux.HandleFunc("/local/transferencias", l.handleTransferencias)
 	mux.HandleFunc("/local/transferencias/estatus", l.handleResolverTransferencia)
 	mux.HandleFunc("/local/transferencias/pdf-data", l.handleTransferPDFData)
+	mux.HandleFunc("/local/bajas-mercancia/pdf-data", l.handleMerchandiseWriteOffPDFData)
 	mux.HandleFunc("/local/recibos", l.handleReceipt)
 	mux.HandleFunc("/local/cotizaciones/pdf-data", l.handleQuotationPDFData)
 	mux.HandleFunc("/local/compras/pdf-data", l.handlePurchasePDFData)
 	mux.HandleFunc("/local/reportes/productos-vendidos", l.handleSoldProductsReport)
 	mux.HandleFunc("/local/reportes/utilidad", l.handleProfitReport)
 	mux.HandleFunc("/local/reportes/formato-auditoria", l.handleAuditReport)
+	mux.HandleFunc("/local/reportes/inventario-sucursal", l.handleBranchInventoryReport)
 	mux.HandleFunc("/local/reportes/kardex", l.handleKardexReport)
 	mux.HandleFunc("/local/reportes/kardex/productos", l.handleKardexProducts)
 	mux.HandleFunc("/local/reportes/kardex/actualizar", l.handleKardexRefresh)
@@ -201,6 +203,7 @@ func (l *LocalServerService) Start(addr string) {
 	mux.HandleFunc("/local/cajero/turno/resumen", l.handleResumenCajero)
 	mux.HandleFunc("/local/cajero/turnos", l.handleOperacionesCajero)
 	mux.HandleFunc("/local/cajero/configurada", l.handleCajaConfigurada)
+	mux.HandleFunc("/local/cajero/configurar", l.handleConfigurarCaja)
 
 	l.server = &http.Server{
 		Addr:    addr,
@@ -364,6 +367,24 @@ func (l *LocalServerService) handleAuditReport(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": report})
 }
 
+func (l *LocalServerService) handleBranchInventoryReport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	var request reportmodels.AuditReportRequest
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "filtros inválidos")
+		return
+	}
+	report, err := l.reports.BuildBranchInventoryReport(request)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": report})
+}
+
 func (l *LocalServerService) handleReceipt(w http.ResponseWriter, r *http.Request) {
 	guid := r.URL.Query().Get("pedidoGuid")
 	if guid == "" {
@@ -413,6 +434,20 @@ func (l *LocalServerService) handleTransferPDFData(w http.ResponseWriter, r *htt
 		return
 	}
 	result, err := l.receipt.BuildTransferReport(guid)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": result})
+}
+
+func (l *LocalServerService) handleMerchandiseWriteOffPDFData(w http.ResponseWriter, r *http.Request) {
+	guid := r.URL.Query().Get("pedidoGuid")
+	if guid == "" {
+		writeError(w, http.StatusBadRequest, "pedidoGuid requerido")
+		return
+	}
+	result, err := l.receipt.BuildMerchandiseWriteOffReport(guid)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1203,7 +1238,9 @@ func (l *LocalServerService) handleAbrirCaja(w http.ResponseWriter, r *http.Requ
 }
 
 func (l *LocalServerService) handleCerrarCaja(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
+	// POST se conserva como compatibilidad para Cajas de la versión anterior,
+	// cuyo proxy todavía no enviaba PUT al cerrar el turno.
+	if r.Method != http.MethodPut && r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "Método no permitido")
 		return
 	}
@@ -1249,6 +1286,27 @@ func (l *LocalServerService) handleCajaConfigurada(w http.ResponseWriter, r *htt
 	caja, err := l.operacionesCaja.ObtenerCajaConfigurada(clave)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "Caja configurada no encontrada")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": caja})
+}
+
+func (l *LocalServerService) handleConfigurarCaja(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "Método no permitido")
+		return
+	}
+	var request struct {
+		Clave  string `json:"clave"`
+		Nombre string `json:"nombre"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "datos de caja inválidos")
+		return
+	}
+	caja, err := l.operacionesCaja.ConfigurarCaja(request.Clave, request.Nombre)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": caja})
